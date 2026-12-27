@@ -1,12 +1,12 @@
-# Flippy (Toon) for SM64 Coop DX
+# Flippy for SM64 Coop DX
 
-A playable Toon character mod for [SM64 Coop DX](https://github.com/coop-deluxe/sm64coopdx), ported from [Toontown Realms](https://github.com/ttoff/toontown-realms).
+A playable Flippy character mod for [SM64 Coop DX](https://github.com/coop-deluxe/sm64coopdx), ported from [Toontown Realms](https://github.com/ttoff/toontown-realms).
 
-The default appearance is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` shorts, and white gloves. The Toon is fully customizable through the [Character Select Coop](https://github.com/Squishy6094/character-select-coop) character/palette system.
+The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` shorts, and white gloves. Flippy is fully customizable through the [Character Select Coop](https://github.com/Squishy6094/character-select-coop) character/palette system.
 
 ## Features
 
-- Playable Toon model with a 43-joint skeleton and runtime Lua smooth vertex skinning, based on the Toontown Realms Toon rig (fingers, sleeves, shorts, legs and feet deform like the original Panda3D model).
+- Playable Flippy model with a 43-joint skeleton and runtime Lua smooth vertex skinning, based on the Toontown Realms Toon rig (fingers, sleeves, shorts, legs and feet deform like the original Panda3D model).
 - Character Select Coop integration with palette presets (Flippy default, Mint, Sunset, Bubblegum, Midnight) and full color customization.
 - **35 converted Toontown animations** — neutral, walk, run, jumps, leaps, landings, wave, duck, victory dance, and more — converted directly from Toontown Realms animation data to SM64 bone-translation animation data (no Mario or template animation data).
 - **Ported Toontown `GravityWalker` physics**:
@@ -16,12 +16,15 @@ The default appearance is **Flippy**, using Flippy's Toon DNA: blue fur, black e
   - Speed-matched walk/run animation playback
   - Separate standing and running jump/leap animations
   - Soft and hard landing detection, landing animations, jump delays, and landing poses
-- Works for local and networked Toon players (each Toon gets its own skinned vertex/display-list buffers).
+- Works for local and networked Flippy players (each Flippy gets its own skinned vertex/display-list buffers).
 - Toontown dog voice clips.
 - **Character controls / mod menu options**:
   - **Jump height switch** in the mod menu: `Mario Jump Height` checkbox — off (default) uses the ported Toontown jump (24 raw/s jump force, 64.348 raw/s² gravity); on uses vanilla SM64 jump physics (jump velocity `42 + forwardVel * 0.25`, gravity `4.0` units/frame², terminal fall speed `75` units/frame).
-  - **Sprint (hold L)**: scales running speed from x1.00 to x1.25 (20 -> 25 raw/s) with matching run animation playback rate.
-  - **Walk (hold X)**: holds Toontown's slow walk speed (6 raw/s) and plays the walk animation.
+  - **Sprint (press L to toggle)**: pressing L turns sprint on/off; while on, running speed scales from x1.00 to x1.25 (20 -> 25 raw/s) with matching run animation playback rate.
+  - **Walk (press X to toggle)**: pressing X turns slow walk on/off (Toontown's 6 raw/s walk speed with the walk animation). Turning walk on turns sprint off, and vice versa.
+  - **Punch and grab**: B punches with a fast Toontown hand gesture (`right-hand-start`), hitting enemies/objects through SM64 interactions. Pressing B in front of a grabbable object grabs and holds it (walk/jump while holding, press B again to throw).
+  - **Enemy bounce**: landing on an enemy bounces Flippy upward with the engine's stomp bounce; vertical physics adopts the bounce velocity.
+  - **Dialog lock**: while a dialog box is on screen (or the player is frozen), Flippy stops moving, jumping, punching, grabbing, and cannot toggle walk/sprint until the dialog closes.
 
 ## Requirements
 
@@ -44,13 +47,13 @@ The default appearance is **Flippy**, using Flippy's Toon DNA: blue fur, black e
 
    Then move the cloned `Flippy-sm64coopdx` folder into the SM64 Coop DX `mods/` directory.
 
-2. Enable **Character Select Coop** and **Flippy (Toon)** in the mod menu.
+2. Enable **Character Select Coop** and **Flippy** in the mod menu.
 
-3. Restart the room / game, then select **Toon** from the Character Select character list.
+3. Restart the room / game, then select **Flippy** from the Character Select character list.
 
 ## Customization
 
-- Pick the **Toon** character in Character Select and edit its palette colors.
+- Pick the **Flippy** character in Character Select and edit its palette colors.
 - Built-in presets:
   - **Flippy** (default): blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` magenta shorts, white gloves
   - **Mint**
@@ -64,7 +67,8 @@ The default appearance is **Flippy**, using Flippy's Toon DNA: blue fur, black e
 - Animation timing preserves Toontown's 24 fps clips at SM64's 30 Hz update rate, with a sub-frame animation clock for Toontown-style playback rates and held landing poses.
 - Physics uses the Toontown raw-unit scale (`34.85725812009392` SM64 world units per raw Toontown unit) and 30 Hz integration. Toontown jump mode uses Toontown's landing thresholds (hard landing below `-30` raw/s, soft landing below `-5` raw/s); Mario jump mode scales landing thresholds to its units/frame impact speeds so normal jumps still land softly.
 - The model's body (shorts, sleeves, arms, hands/fingers, legs and feet) is smoothly skinned at runtime in `toon_skin.lua` from the 43-joint skeleton animation; the head/eyes stay rigid to the head joint.
-- Vanilla actions such as doors, cannons, warps, cutscenes, and damage temporarily take over and restore Toontown physics cleanly afterward.
+- Vanilla actions such as doors, cannons, warps, cutscenes, holding/throwing objects, and damage temporarily take over and restore Toontown physics cleanly afterward.
+- Punching and grabbing use custom-driven vanilla punch actions with the Toontown `right-hand-start` gesture, so enemy/object hit detection and holding use the engine's normal interaction system while staying responsive.
 
 ## Credits
 

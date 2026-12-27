@@ -52,6 +52,9 @@ local TOON_TURN_RATIO = 1.0 - 0.6         -- 1 - TURN_SMOOTHING^(dt*SMOOTH_TURN_
 local TOON_JUMP_DELAY_HARD = 9            -- startJumpDelay(0.3)
 local TOON_JUMP_DELAY_SOFT = 6            -- startJumpDelay(0.2)
 local TOON_HARD_LAND_ANIM_FRAMES = 30     -- jumpLandAnimFix(1.0)
+local TOON_PUNCH_FRAMES = 14              -- ~0.47s responsive punch action
+local TOON_PUNCH_ACTIVE_END = 9           -- frames whose MARIO_PUNCHING flag can hit next frame
+local TOON_PUNCH_ANIM_RATE = 4.5          -- speed up Toontown right-hand-start gesture for punch
 
 local toonStates = {}
 local TOON_TRACKED_ACTIONS = {
@@ -59,6 +62,8 @@ local TOON_TRACKED_ACTIONS = {
     [ACT_WALKING] = true,
     [ACT_JUMP] = true,
     [ACT_FREEFALL] = true,
+    [ACT_PUNCHING] = true,
+    [ACT_MOVE_PUNCHING] = true,
 }
 
 local function toon_get_state(m)
@@ -76,6 +81,11 @@ local function toon_get_state(m)
             airKind = 0, -- 0 = walked off/fell, 1 = idle jump, 2 = running jump
             airActive = false,
             vyRaw = 0.0, -- Toontown vertical velocity in raw units/second
+            lastVelY = 0.0, -- last vertical displacement written to m.vel.y (detect external bounces)
+            walkOn = false, -- toggled with X
+            sprintOn = false, -- toggled with L
+            prevButtons = 0, -- controller buttonDown last frame for edge detection
+            punchFrame = 0, -- active custom punch frame
         }
         toonStates[idx] = st
     end
@@ -94,6 +104,7 @@ local function toon_check_external_transition(m, st)
         st.airKind = 0
         st.airActive = false
         st.vyRaw = 0.0
+        st.lastVelY = 0.0
     end
     st.lastPrevAction = prev
     st.initialized = true
@@ -134,10 +145,44 @@ local function toon_read_input(m)
     return mag, m.intendedYaw or m.faceAngle.y
 end
 
-local function toon_read_buttons(m)
+-- Dialog boxes / engine freeze suppress movement and game actions for the local player.
+-- (We read the stick directly from the controller for Toontown analog movement, so
+-- we must explicitly respect this instead of relying on m.input/intendedMag alone.)
+local function toon_dialog_active()
+    if type(get_dialog_id) == "function" then
+        local dialogId = get_dialog_id()
+        local none = DIALOG_NONE
+        if none == nil then none = -1 end
+        if dialogId ~= nil and dialogId ~= none then return true end
+    end
+    return false
+end
+
+local function toon_input_locked(m)
+    if toon_dialog_active() then return true end
+    if m.freeze and m.freeze > 0 then return true end
+    return false
+end
+
+-- Sprint (L) and walk (X) are toggles: pressing the button flips the mode on/off.
+-- Turning one on turns the other off (walking and sprinting are mutually exclusive).
+local function toon_update_toggles(m, st, locked)
     local ctrl = m.controller
     local down = (ctrl and ctrl.buttonDown) or 0
-    return (down & TOON_BUTTON_X) ~= 0, (down & TOON_BUTTON_L) ~= 0
+    local pressed = (ctrl and ctrl.buttonPressed) or 0
+    local prev = st.prevButtons or 0
+    local newlyPressed = pressed | (down & ~prev)
+    if not locked and newlyPressed ~= 0 then
+        if (newlyPressed & TOON_BUTTON_X) ~= 0 then
+            st.walkOn = not st.walkOn
+            if st.walkOn then st.sprintOn = false end
+        elseif (newlyPressed & TOON_BUTTON_L) ~= 0 then
+            st.sprintOn = not st.sprintOn
+            if st.sprintOn then st.walkOn = false end
+        end
+    end
+    st.prevButtons = down
+    return st.walkOn == true, st.sprintOn == true
 end
 
 local function toon_use_mario_jump()
@@ -248,11 +293,26 @@ local function toon_ground_action(m)
     if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
     if st.landTimer > 0 then st.landTimer = st.landTimer - 1 end
 
+    local locked = toon_input_locked(m)
+    local walking, sprinting = toon_update_toggles(m, st, locked)
+
+    -- Dialog box / game freeze: stop all movement and actions, idle in place.
+    if locked then
+        if m.action ~= ACT_IDLE then
+            set_mario_action(m, ACT_IDLE, 0)
+        end
+        toon_apply_horizontal(m, 0.0, m.faceAngle.y, false, false)
+        m.vel.y = 0.0
+        perform_ground_step(m)
+        toon_set_locomotion_anim(m, st, 0.0)
+        return 0
+    end
+
     if mario_check_object_grab(m) ~= 0 then return 0 end
 
     local mag, yaw = toon_read_input(m)
-    local walking, sprinting = toon_read_buttons(m)
     local jumpHeld = (m.input & INPUT_A_DOWN) ~= 0
+    local punchPressed = (m.input & INPUT_B_PRESSED) ~= 0
 
     -- Toontown GravityWalker: jump when grounded and mayJump (jump delay after landings).
     if jumpHeld and st.jumpDelay <= 0 then
@@ -290,6 +350,21 @@ local function toon_ground_action(m)
         end
         toon_set_anim(m, (st.airKind == 1) and "jump-zhang" or "leap_zhang", 1.0)
         play_character_sound(m, CHAR_SOUND_YAH_WAH_HOO)
+        st.lastVelY = m.vel.y
+        return 0
+    end
+
+    -- Punch / grab: transition into the vanilla punch actions, which we drive with
+    -- toon_punch_action so object attacks and grabbing use the engine interactions.
+    if punchPressed then
+        local movingAction = (m.action == ACT_WALKING) or (mag > 0.0)
+        st.punchFrame = 0
+        m.vel.y = 0.0
+        if movingAction then
+            set_mario_action(m, ACT_MOVE_PUNCHING, 0)
+        else
+            set_mario_action(m, ACT_PUNCHING, 0)
+        end
         return 0
     end
 
@@ -309,6 +384,7 @@ local function toon_ground_action(m)
         st.airKind = 0
         st.airActive = true
         st.vyRaw = 0.0 -- lifter current_velocity is zeroed while standing on the ground
+        st.lastVelY = 0.0
         m.vel.y = 0.0
         set_mario_action(m, ACT_FREEFALL, 0)
         toon_set_locomotion_anim(m, st, movedUnits)
@@ -324,19 +400,34 @@ local function toon_air_action(m)
     toon_check_external_transition(m, st)
     if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
 
-    local mag, yaw = toon_read_input(m)
-    local walking, sprinting = toon_read_buttons(m)
+    local locked = toon_input_locked(m)
+    local walking, sprinting = toon_update_toggles(m, st, locked)
+    local mag, yaw
+    if locked then
+        mag, yaw = 0.0, m.faceAngle.y
+    else
+        mag, yaw = toon_read_input(m)
+    end
     local marioJump = toon_use_mario_jump()
     local gravityRaw = toon_gravity_raw()
 
-    -- If we entered a vanilla air action (e.g. bounce/cannon), adopt current vertical speed.
+    local currentVelY = m.vel.y or 0.0
     if not st.airActive then
+        -- If we entered a vanilla air action (e.g. bounce/cannon), adopt current vertical speed.
         st.airActive = true
-        st.vyRaw = (m.vel.y or 0.0) / TOON_RAW_PER_FRAME
+        st.vyRaw = currentVelY / TOON_RAW_PER_FRAME
         if m.action == ACT_JUMP then
             st.airKind = (st.animClip == nil or st.animClip == "neutral") and 1 or 2
         else
             st.airKind = 0
+        end
+    elseif st.lastVelY ~= nil and math.abs(currentVelY - st.lastVelY) > 0.25 then
+        -- Engine interaction changed vertical velocity this frame (e.g. bouncing
+        -- off an enemy sets m.vel.y = 30 / 80 in bounce_off_object). Adopt it so
+        -- the Toontown lifter integration continues upward with the bounce.
+        st.vyRaw = currentVelY / TOON_RAW_PER_FRAME
+        if currentVelY > 0.0 and st.airKind == 0 then
+            st.airKind = 1
         end
     end
 
@@ -367,6 +458,7 @@ local function toon_air_action(m)
         local impactRaw = nextVyRaw
         st.vyRaw = 0.0
         st.airActive = false
+        st.lastVelY = 0.0
         local isHard, isSoft
         if marioJump then
             local impactUnitsFrame = impactRaw * TOON_RAW_PER_FRAME
@@ -404,6 +496,7 @@ local function toon_air_action(m)
     elseif step == AIR_STEP_HIT_LAVA_WALL then
         st.vyRaw = 0.0
         st.airActive = false
+        st.lastVelY = 0.0
         m.vel.x = 0.0
         m.vel.y = 0.0
         m.vel.z = 0.0
@@ -425,6 +518,83 @@ local function toon_air_action(m)
         -- Walking off a ledge keeps the Toontown locomotion animation while falling.
         toon_set_locomotion_anim(m, st, movedUnits)
     end
+    st.lastVelY = m.vel.y
+    return 0
+end
+
+-- Responsive Toon punch: uses vanilla ACT_PUNCHING / ACT_MOVE_PUNCHING so engine
+-- interactions (attack flags, object hits, grabbable pickup) work, but drives the
+-- animation/timing ourselves with a fast Toontown gesture instead of the long
+-- 64-frame right-hand-start clip.
+local function toon_punch_action(m)
+    local st = toon_get_state(m)
+    toon_check_external_transition(m, st)
+    if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
+    if st.landTimer > 0 then st.landTimer = st.landTimer - 1 end
+
+    local locked = toon_input_locked(m)
+    toon_update_toggles(m, st, locked)
+    local frame = (st.punchFrame or 0) + 1
+    st.punchFrame = frame
+    local flags = m.flags or 0
+
+    if locked or frame > TOON_PUNCH_FRAMES then
+        st.punchFrame = 0
+        m.flags = flags & ~MARIO_PUNCHING
+        st.animClip = nil
+        st.animFrame = 0.0
+        toon_apply_horizontal(m, 0.0, m.faceAngle.y, false, false)
+        m.vel.y = 0.0
+        set_mario_action(m, ACT_IDLE, 0)
+        return 0
+    end
+
+    -- Keep actionArg < 2 and the attack window active for engine interactions.
+    m.actionArg = 0
+    toon_apply_horizontal(m, 0.0, m.faceAngle.y, false, false)
+    m.vel.y = 0.0
+    toon_set_anim(m, "right-hand-start", TOON_PUNCH_ANIM_RATE)
+    if frame == 1 then
+        play_character_sound(m, CHAR_SOUND_PUNCH_YAH)
+    end
+
+    -- Grabbing: vanilla interactions mark grabbable objects in front of us; pick
+    -- them up immediately and enter vanilla holding (walk/jump/throw work).
+    if mario_check_object_grab(m) ~= 0 then
+        mario_grab_used_object(m)
+        st.punchFrame = 0
+        m.flags = flags & ~MARIO_PUNCHING
+        if m.heldObj ~= nil then
+            if m.marioBodyState then
+                if m.usedObj and m.usedObj.oInteractionSubtype and (m.usedObj.oInteractionSubtype & 0x4) ~= 0 then
+                    m.marioBodyState.grabPos = GRAB_POS_HEAVY_OBJ or 2
+                else
+                    m.marioBodyState.grabPos = GRAB_POS_LIGHT_OBJ or 1
+                end
+            end
+            st.animClip = nil
+            st.animFrame = 0.0
+            set_mario_action(m, ACT_HOLD_IDLE, 0)
+        end
+        return 0
+    end
+
+    if frame >= 1 and frame <= TOON_PUNCH_ACTIVE_END then
+        m.flags = flags | MARIO_PUNCHING
+    else
+        m.flags = flags & ~MARIO_PUNCHING
+    end
+
+    local step = perform_ground_step(m)
+    if step == GROUND_STEP_LEFT_GROUND then
+        st.punchFrame = 0
+        m.flags = flags & ~MARIO_PUNCHING
+        st.airKind = 0
+        st.airActive = true
+        st.vyRaw = 0.0
+        st.lastVelY = 0.0
+        set_mario_action(m, ACT_FREEFALL, 0)
+    end
     return 0
 end
 
@@ -439,6 +609,11 @@ local function toon_hook_air(m)
     return toon_air_action(m)
 end
 
+local function toon_hook_punch(m)
+    if not toon_is_active_player(m) then return -1 end
+    return toon_punch_action(m)
+end
+
 -- Vertical motion is integrated in toon_air_action with Toontown's lifter math,
 -- so engine gravity is suppressed for active Toon air actions.
 local function toon_hook_gravity(m)
@@ -450,6 +625,8 @@ hook_mario_action(ACT_IDLE, { every_frame = toon_hook_ground })
 hook_mario_action(ACT_WALKING, { every_frame = toon_hook_ground })
 hook_mario_action(ACT_JUMP, { every_frame = toon_hook_air, gravity = toon_hook_gravity })
 hook_mario_action(ACT_FREEFALL, { every_frame = toon_hook_air, gravity = toon_hook_gravity })
+hook_mario_action(ACT_PUNCHING, { every_frame = toon_hook_punch })
+hook_mario_action(ACT_MOVE_PUNCHING, { every_frame = toon_hook_punch })
 
 --- Character Select animation table (all clips are converted Toontown BAM animations from toon_anims.lua) ---
 function TOON_BUILD_ANIM_TABLE()
@@ -538,7 +715,7 @@ function TOON_BUILD_ANIM_TABLE()
 
     -- 48..51
     mapAnim(CHAR_ANIM_COUGHING, "cringe")
-    mapAnim(CHAR_ANIM_THROW_CATCH_KEY, "pie-throw")
+    mapAnim(CHAR_ANIM_THROW_CATCH_KEY, "leap_zstart")
     mapAnim(CHAR_ANIM_DYING_FALL_OVER, "conked")
     mapAnim(CHAR_ANIM_IDLE_ON_LEDGE, "neutral")
 
@@ -561,9 +738,9 @@ function TOON_BUILD_ANIM_TABLE()
     mapAnim(CHAR_ANIM_IDLE_WITH_LIGHT_OBJ, "neutral")
 
     -- 64..67
-    mapAnim(CHAR_ANIM_JUMP_LAND_WITH_LIGHT_OBJ, "jump-zend")
+    mapAnim(CHAR_ANIM_JUMP_LAND_WITH_LIGHT_OBJ, "leap_zstart")
     mapAnim(CHAR_ANIM_JUMP_WITH_LIGHT_OBJ, "jump-zhang")
-    mapAnim(CHAR_ANIM_FALL_LAND_WITH_LIGHT_OBJ, "jump-zend")
+    mapAnim(CHAR_ANIM_FALL_LAND_WITH_LIGHT_OBJ, "leap_zstart")
     mapAnim(CHAR_ANIM_FALL_WITH_LIGHT_OBJ, "jump-zhang")
 
     -- 68..71
@@ -587,7 +764,7 @@ function TOON_BUILD_ANIM_TABLE()
     -- 80..83
     mapAnim(CHAR_ANIM_DOUBLE_JUMP_RISE, "jump-zhang")
     mapAnim(CHAR_ANIM_START_FORWARD_SPINNING, "leap_zhanglong")
-    mapAnim(CHAR_ANIM_THROW_LIGHT_OBJECT, "pie-throw")
+    mapAnim(CHAR_ANIM_THROW_LIGHT_OBJECT, "leap_zstart")
     mapAnim(CHAR_ANIM_FALL_FROM_SLIDE_KICK, "jump-zhang")
 
     -- 84..87
@@ -598,7 +775,7 @@ function TOON_BUILD_ANIM_TABLE()
 
     -- 88..91
     mapAnim(CHAR_ANIM_BEING_GRABBED, "cringe")
-    mapAnim(CHAR_ANIM_GRAB_HEAVY_OBJECT, "right-hand-start")
+    mapAnim(CHAR_ANIM_GRAB_HEAVY_OBJECT, "leap_zstart")
     mapAnim(CHAR_ANIM_SLOW_LAND_FROM_DIVE, "jump-zend")
     mapAnim(CHAR_ANIM_FLY_FROM_CANNON, "leap_zhanglong")
 
@@ -611,25 +788,25 @@ function TOON_BUILD_ANIM_TABLE()
     -- 96..99
     mapAnim(CHAR_ANIM_PUSH_DOOR_WALK_IN, "walk")
     mapAnim(CHAR_ANIM_UNLOCK_DOOR, "press-button")
-    mapAnim(CHAR_ANIM_START_REACH_POCKET, "right-hand-start")
-    mapAnim(CHAR_ANIM_REACH_POCKET, "right-hand")
+    mapAnim(CHAR_ANIM_START_REACH_POCKET, "leap_zstart")
+    mapAnim(CHAR_ANIM_REACH_POCKET, "leap_zstart")
 
     -- 100..103
     mapAnim(CHAR_ANIM_STOP_REACH_POCKET, "neutral")
-    mapAnim(CHAR_ANIM_GROUND_THROW, "pie-throw")
-    mapAnim(CHAR_ANIM_GROUND_KICK, "jump-back-right")
+    mapAnim(CHAR_ANIM_GROUND_THROW, "leap_zstart")
+    mapAnim(CHAR_ANIM_GROUND_KICK, "leap_zstart")
     mapAnim(CHAR_ANIM_FIRST_PUNCH, "right-hand-start")
 
     -- 104..107
     mapAnim(CHAR_ANIM_SECOND_PUNCH, "right-hand")
     mapAnim(CHAR_ANIM_FIRST_PUNCH_FAST, "right-hand-start")
     mapAnim(CHAR_ANIM_SECOND_PUNCH_FAST, "right-hand")
-    mapAnim(CHAR_ANIM_PICK_UP_LIGHT_OBJ, "press-button")
+    mapAnim(CHAR_ANIM_PICK_UP_LIGHT_OBJ, "leap_zstart")
 
     -- 108..111
     mapAnim(CHAR_ANIM_PUSHING, "press-button")
     mapAnim(CHAR_ANIM_START_RIDING_SHELL, "duck")
-    mapAnim(CHAR_ANIM_PLACE_LIGHT_OBJ, "right-hand")
+    mapAnim(CHAR_ANIM_PLACE_LIGHT_OBJ, "leap_zstart")
     mapAnim(CHAR_ANIM_FORWARD_SPINNING, "leap_zhanglong")
 
     -- 112..115
@@ -730,7 +907,7 @@ function TOON_BUILD_ANIM_TABLE()
 
     -- 176..179
     mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART1, "right-hand-start")
-    mapAnim(CHAR_ANIM_WATER_THROW_OBJ, "pie-throw")
+    mapAnim(CHAR_ANIM_WATER_THROW_OBJ, "leap_zstart")
     mapAnim(CHAR_ANIM_WATER_IDLE, "neutral")
     mapAnim(CHAR_ANIM_WATER_STAR_DANCE, "victory-dance")
 
@@ -742,7 +919,7 @@ function TOON_BUILD_ANIM_TABLE()
 
     -- 184..187
     mapAnim(CHAR_ANIM_HOLDING_BOWSER, "right-hand")
-    mapAnim(CHAR_ANIM_HEAVY_THROW, "pie-throw")
+    mapAnim(CHAR_ANIM_HEAVY_THROW, "leap_zstart")
     mapAnim(CHAR_ANIM_WALK_PANTING, "walk")
     mapAnim(CHAR_ANIM_WALK_WITH_HEAVY_OBJ, "walk")
 
