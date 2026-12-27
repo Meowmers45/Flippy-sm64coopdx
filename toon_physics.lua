@@ -125,8 +125,16 @@ local function toon_set_anim(m, clip, rate)
     local total = info.frames
     if not total or total <= 0 then return end
     local frame = st.animFrame or 0.0
-    if frame < 0.0 then frame = 0.0 end
-    if frame > total - 1 then frame = total - 1 end
+    if info.loop then
+        -- Looping clips keep their sub-frame phase across the wrap. Do not clamp
+        -- fractional positions inside the last frame (e.g. 19.5 of 20), or slow
+        -- playback rates (< 1) can get stuck at the last frame forever.
+        frame = frame % total
+        if frame < 0.0 then frame = frame + total end
+    else
+        if frame < 0.0 then frame = 0.0 end
+        if frame > total - 1 then frame = total - 1 end
+    end
     local frameInt = math.floor(frame)
     if frameInt < 0 then frameInt = 0 end
     if frameInt > total - 1 then frameInt = total - 1 end
@@ -143,6 +151,7 @@ local function toon_set_anim(m, clip, rate)
     local nextFrame = frame + (rate or 1.0)
     if info.loop then
         nextFrame = nextFrame % total
+        if nextFrame < 0.0 then nextFrame = nextFrame + total end
     elseif nextFrame > total - 1 then
         nextFrame = total - 1
     end
