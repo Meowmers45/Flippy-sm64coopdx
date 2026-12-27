@@ -30,9 +30,9 @@ local TOON_GRAVITY_RAW = 64.348           -- GravityWalker(gravity=64.348)
 local TOON_HALF_GRAVITY_DT2_RAW = 0.5 * TOON_GRAVITY_RAW * TOON_DT * TOON_DT
 local TOON_GRAVITY_PER_FRAME_RAW = TOON_GRAVITY_RAW * TOON_DT
 local TOON_JUMP_SPEED_RAW = 24.0          -- OTPGlobals.ToonJumpForce
-local TOON_FORWARD_SPEED_RAW = 20.0       -- OTPGlobals.ToonForwardSpeed = 16.0 * 1.25
+local TOON_FORWARD_SPEED_RAW = 20.0       -- OTPGlobals.ToonForwardSpeed = 16.0 * 1.50
 local TOON_FORWARD_SLOW_SPEED_RAW = 6.0   -- OTPGlobals.ToonForwardSlowSpeed (walk button)
-local TOON_SPRINT_FACTOR = 1.25           -- Sprint button (L): run speed x1.00 -> x1.25
+local TOON_SPRINT_FACTOR = 1.50           -- Sprint button (L): run speed x1.00 -> x1.50
 local TOON_HARD_LANDING_IMPACT_RAW = -30.0 -- GravityWalker: impact < -30 -> jumpHardLand (1.0s land anim, 0.3s jump delay)
 local TOON_SOFT_LANDING_IMPACT_RAW = -5.0  -- GravityWalker: impact < -5  -> jumpLand with 0.2s jump delay
 local TOON_FORWARD_SPEED = TOON_FORWARD_SPEED_RAW * TOON_RAW_PER_FRAME -- SM64 units / frame
@@ -255,7 +255,7 @@ local function toon_set_locomotion_anim(m, st, speedUnits)
 end
 
 -- Applies GravityWalker modern-control horizontal velocity + smooth turn toward movement.
--- Walk (X) forces Toontown's slow forward speed; Sprint (L) scales run speed by 1.25x.
+-- Walk (X) forces Toontown's slow forward speed; Sprint (L) scales run speed by 1.50x.
 local function toon_apply_horizontal(m, mag, yaw, walking, sprinting)
     local speedUnits = 0.0
     if mag > 0.0 then
