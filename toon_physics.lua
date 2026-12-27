@@ -30,7 +30,7 @@ local TOON_GRAVITY_RAW = 64.348           -- GravityWalker(gravity=64.348)
 local TOON_HALF_GRAVITY_DT2_RAW = 0.5 * TOON_GRAVITY_RAW * TOON_DT * TOON_DT
 local TOON_GRAVITY_PER_FRAME_RAW = TOON_GRAVITY_RAW * TOON_DT
 local TOON_JUMP_SPEED_RAW = 24.0          -- OTPGlobals.ToonJumpForce
-local TOON_FORWARD_SPEED_RAW = 20.0       -- OTPGlobals.ToonForwardSpeed = 16.0 * 1.50
+local TOON_FORWARD_SPEED_RAW = 20.0       -- OTPGlobals.ToonForwardSpeed = 16.0 * 1.25
 local TOON_FORWARD_SLOW_SPEED_RAW = 6.0   -- OTPGlobals.ToonForwardSlowSpeed (walk button)
 local TOON_SPRINT_FACTOR = 1.50           -- Sprint button (L): run speed x1.00 -> x1.50
 local TOON_HARD_LANDING_IMPACT_RAW = -30.0 -- GravityWalker: impact < -30 -> jumpHardLand (1.0s land anim, 0.3s jump delay)
