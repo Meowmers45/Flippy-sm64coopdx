@@ -1,0 +1,706 @@
+-- Toontown Realms physics port & animation controller for the Toon character.
+-- Physics constants/behaviour are ported from otp/avatar/GravityWalker.py,
+-- otp/otpbase/OTPGlobals.py, otp/avatar/LocalAvatar.py and toontown/toon/Toon.py.
+
+local E_MODEL_TOON = smlua_model_util_get_id("toon_geo")
+
+-- Toontown raw character units -> SM64 world units:
+--   raw * 34.85725812 (same model scale baked into toon_geo.bin / 0.25 root scale)
+-- Toontown logic runs at 30 Hz in this port (SM64 area updates are 30 Hz).
+local TOON_UNITS_PER_RAW = 34.85725812009392
+local TOON_RAW_PER_FRAME = TOON_UNITS_PER_RAW / 30.0
+local TWO_PI = math.pi * 2.0
+
+-- GravityWalker / OTPGlobals constants (raw Toontown units, 30 Hz update rate).
+-- CollisionHandlerGravity in Panda3D integrates exact constant-acceleration motion:
+--   dz = v*dt - 0.5*g*dt*dt ; v' = v - g*dt
+-- and records impact velocity as v' on the landing frame.
+local TOON_DT = 1.0 / 30.0
+local TOON_GRAVITY_RAW = 64.348           -- GravityWalker(gravity=64.348)
+local TOON_HALF_GRAVITY_DT2_RAW = 0.5 * TOON_GRAVITY_RAW * TOON_DT * TOON_DT
+local TOON_GRAVITY_PER_FRAME_RAW = TOON_GRAVITY_RAW * TOON_DT
+local TOON_JUMP_SPEED_RAW = 24.0          -- OTPGlobals.ToonJumpForce
+local TOON_FORWARD_SPEED_RAW = 20.0       -- OTPGlobals.ToonForwardSpeed = 16.0 * 1.25
+local TOON_HARD_LANDING_IMPACT_RAW = -30.0 -- GravityWalker: impact < -30 -> jumpHardLand (1.0s land anim, 0.3s jump delay)
+local TOON_SOFT_LANDING_IMPACT_RAW = -5.0  -- GravityWalker: impact < -5  -> jumpLand with 0.2s jump delay
+local TOON_FORWARD_SPEED = TOON_FORWARD_SPEED_RAW * TOON_RAW_PER_FRAME -- SM64 units / frame
+local TOON_WALK_CUTOFF = 0.5              -- OTPGlobals.WalkCutOff
+local TOON_RUN_CUTOFF = 8.0               -- OTPGlobals.RunCutOff
+local TOON_TURN_RATIO = 1.0 - 0.6         -- 1 - TURN_SMOOTHING^(dt*SMOOTH_TURN_RATE) at 30 Hz
+local TOON_JUMP_DELAY_HARD = 9            -- startJumpDelay(0.3)
+local TOON_JUMP_DELAY_SOFT = 6            -- startJumpDelay(0.2)
+local TOON_HARD_LAND_ANIM_FRAMES = 30     -- jumpLandAnimFix(1.0)
+
+local toonStates = {}
+local TOON_TRACKED_ACTIONS = {
+    [ACT_IDLE] = true,
+    [ACT_WALKING] = true,
+    [ACT_JUMP] = true,
+    [ACT_FREEFALL] = true,
+}
+
+local function toon_get_state(m)
+    local idx = m.playerIndex or 0
+    local st = toonStates[idx]
+    if not st then
+        st = {
+            initialized = false,
+            lastPrevAction = nil,
+            animClip = nil,
+            animFrame = 0.0,
+            jumpDelay = 0,
+            landTimer = 0,
+            landClip = nil,
+            airKind = 0, -- 0 = walked off/fell, 1 = idle jump, 2 = running jump
+            airActive = false,
+            vyRaw = 0.0, -- Toontown vertical velocity in raw units/second
+        }
+        toonStates[idx] = st
+    end
+    return st
+end
+
+-- Clear transient jump/land state after a vanilla action (doors, damage, cutscenes, etc.).
+local function toon_check_external_transition(m, st)
+    local prev = m.prevAction or 0
+    if st.initialized and not TOON_TRACKED_ACTIONS[prev] and st.lastPrevAction ~= prev then
+        st.animClip = nil
+        st.animFrame = 0.0
+        st.jumpDelay = 0
+        st.landTimer = 0
+        st.landClip = nil
+        st.airKind = 0
+        st.airActive = false
+        st.vyRaw = 0.0
+    end
+    st.lastPrevAction = prev
+    st.initialized = true
+end
+
+local function toon_is_active_player(m)
+    if not _G.charSelect or not _G.charSelect.gCSPlayers then return false end
+    local p = _G.charSelect.gCSPlayers[m.playerIndex]
+    if not p or p.modelId ~= E_MODEL_TOON then return false end
+    if p.movesetToggle == false then return false end
+    return true
+end
+
+local function toon_wrap_s16(x)
+    x = x & 0xFFFF
+    if x >= 0x8000 then x = x - 0x10000 end
+    return x
+end
+
+local function toon_turn_toward(current, target)
+    local d = toon_wrap_s16(target - current)
+    local step = d * TOON_TURN_RATIO
+    if step >= 0 then step = math.floor(step + 0.5) else step = math.ceil(step - 0.5) end
+    return toon_wrap_s16(current + step)
+end
+
+-- GravityWalker modern controls: camera-relative stick vector, linear analog magnitude.
+local function toon_read_input(m)
+    local ctrl = m.controller
+    local mag = 0.0
+    if ctrl then
+        mag = (ctrl.stickMag or 0.0) / 64.0
+        if mag > 1.0 then mag = 1.0 end
+    end
+    if mag <= 0.0 then
+        return 0.0, m.faceAngle.y
+    end
+    return mag, m.intendedYaw or m.faceAngle.y
+end
+
+-- Applies one of our converted Toontown clips to marioObj and advances its own
+-- sub-frame clock (Toontown clip timing is preserved at 30 Hz).
+local function toon_set_anim(m, clip, rate)
+    local info = TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO[clip]
+    if not info then return end
+    local st = toon_get_state(m)
+    if st.animClip ~= clip then
+        st.animClip = clip
+        st.animFrame = 0.0
+    end
+    local total = info.frames
+    if not total or total <= 0 then return end
+    local frame = st.animFrame or 0.0
+    if frame < 0.0 then frame = 0.0 end
+    if frame > total - 1 then frame = total - 1 end
+    local frameInt = math.floor(frame)
+    if frameInt < 0 then frameInt = 0 end
+    if frameInt > total - 1 then frameInt = total - 1 end
+    local gfx = m.marioObj and m.marioObj.header and m.marioObj.header.gfx
+    if gfx then
+        local animInfo = gfx.animInfo
+        smlua_anim_util_set_animation(m.marioObj, info.name)
+        animInfo.animID = -1 -- keep Character Select from replacing our custom clip with its fallback table
+        animInfo.animFrame = frameInt
+        animInfo.animFrameAccelAssist = frameInt * 65536
+        animInfo.animAccel = 0
+        animInfo.animTimer = get_area_update_counter()
+    end
+    local nextFrame = frame + (rate or 1.0)
+    if info.loop then
+        nextFrame = nextFrame % total
+    elseif nextFrame > total - 1 then
+        nextFrame = total - 1
+    end
+    st.animFrame = nextFrame
+end
+
+-- Toon.setSpeed locomotion selection using actual movement speed (raw units/s).
+local function toon_set_locomotion_anim(m, st, speedUnits)
+    local speedRaw = speedUnits / TOON_RAW_PER_FRAME
+    if st.landTimer > 0 and st.landClip then
+        toon_set_anim(m, st.landClip, 1.0)
+    elseif speedRaw >= TOON_RUN_CUTOFF then
+        toon_set_anim(m, "run", speedRaw / TOON_FORWARD_SPEED_RAW)
+    elseif speedRaw > TOON_WALK_CUTOFF then
+        toon_set_anim(m, "walk", speedRaw / 10.0) -- Toon.setSpeed: rate = forwardSpeed / ToonReverseSpeed
+    else
+        toon_set_anim(m, "neutral", 1.0)
+    end
+end
+
+-- Applies GravityWalker modern-control horizontal velocity + smooth turn toward movement.
+local function toon_apply_horizontal(m, mag, yaw)
+    local speedUnits = TOON_FORWARD_SPEED * mag
+    if mag > 0.0 then
+        local rad = yaw * (TWO_PI / 65536.0)
+        m.vel.x = math.sin(rad) * speedUnits
+        m.vel.z = math.cos(rad) * speedUnits
+        m.faceAngle.y = toon_turn_toward(m.faceAngle.y, yaw)
+    else
+        m.vel.x = 0.0
+        m.vel.z = 0.0
+    end
+    m.forwardVel = speedUnits
+    m.slideVelX = m.vel.x
+    m.slideVelZ = m.vel.z
+    m.faceAngle.x = 0
+    m.faceAngle.z = 0
+    return speedUnits
+end
+
+local function toon_horizontal_distance(m, prevX, prevZ)
+    local dx = m.pos.x - prevX
+    local dz = m.pos.z - prevZ
+    return math.sqrt(dx * dx + dz * dz)
+end
+
+local function toon_ground_action(m)
+    local st = toon_get_state(m)
+    toon_check_external_transition(m, st)
+    if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
+    if st.landTimer > 0 then st.landTimer = st.landTimer - 1 end
+
+    if mario_check_object_grab(m) ~= 0 then return 0 end
+
+    local mag, yaw = toon_read_input(m)
+    local jumpHeld = (m.input & INPUT_A_DOWN) ~= 0
+
+    -- Toontown GravityWalker: jump when grounded and mayJump (jump delay after landings).
+    if jumpHeld and st.jumpDelay <= 0 then
+        st.airKind = (st.animClip == nil or st.animClip == "neutral") and 1 or 2
+        st.landTimer = 0
+        st.landClip = nil
+        st.airActive = true
+        st.vyRaw = TOON_JUMP_SPEED_RAW
+        set_mario_action(m, ACT_JUMP, 0)
+        -- set_mario_action(ACT_JUMP) installs Mario's jump; replace it with the first
+        -- GravityWalker lifter integration step (jump starts moving on the same frame).
+        toon_apply_horizontal(m, mag, yaw)
+        local dispRaw = st.vyRaw * TOON_DT - TOON_HALF_GRAVITY_DT2_RAW
+        m.vel.y = dispRaw * TOON_UNITS_PER_RAW
+        local step = perform_air_step(m, 0)
+        st.vyRaw = st.vyRaw - TOON_GRAVITY_PER_FRAME_RAW
+        if st.vyRaw > 0.0 and m.vel.y <= 0.0 then st.vyRaw = 0.0 end
+        if step == AIR_STEP_HIT_LAVA_WALL then
+            st.vyRaw = 0.0
+            st.airActive = false
+            m.vel.x, m.vel.y, m.vel.z = 0.0, 0.0, 0.0
+            set_mario_action(m, ACT_LAVA_BOOST, 0)
+            return 0
+        end
+        toon_set_anim(m, (st.airKind == 1) and "jump-zhang" or "leap_zhang", 1.0)
+        play_character_sound(m, CHAR_SOUND_YAH_WAH_HOO)
+        return 0
+    end
+
+    local wantAction = (mag > 0.0) and ACT_WALKING or ACT_IDLE
+    if m.action ~= wantAction then
+        set_mario_action(m, wantAction, 0)
+    end
+
+    toon_apply_horizontal(m, mag, yaw)
+    m.vel.y = 0.0
+
+    local prevX, prevZ = m.pos.x, m.pos.z
+    local step = perform_ground_step(m)
+    local movedUnits = toon_horizontal_distance(m, prevX, prevZ)
+
+    if step == GROUND_STEP_LEFT_GROUND then
+        st.airKind = 0
+        st.airActive = true
+        st.vyRaw = 0.0 -- lifter current_velocity is zeroed while standing on the ground
+        m.vel.y = 0.0
+        set_mario_action(m, ACT_FREEFALL, 0)
+        toon_set_locomotion_anim(m, st, movedUnits)
+        return 0
+    end
+
+    toon_set_locomotion_anim(m, st, movedUnits)
+    return 0
+end
+
+local function toon_air_action(m)
+    local st = toon_get_state(m)
+    toon_check_external_transition(m, st)
+    if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
+
+    local mag, yaw = toon_read_input(m)
+
+    -- If we entered a vanilla air action (e.g. bounce/cannon), adopt current vertical speed.
+    if not st.airActive then
+        st.airActive = true
+        st.vyRaw = (m.vel.y or 0.0) / TOON_RAW_PER_FRAME
+        if m.action == ACT_JUMP then
+            st.airKind = (st.animClip == nil or st.animClip == "neutral") and 1 or 2
+        else
+            st.airKind = 0
+        end
+    end
+
+    toon_apply_horizontal(m, mag, yaw)
+
+    local prevX, prevZ = m.pos.x, m.pos.z
+
+    -- CollisionHandlerGravity step: exact displacement for this frame at st.vyRaw.
+    local dispRaw = st.vyRaw * TOON_DT - TOON_HALF_GRAVITY_DT2_RAW
+    m.vel.y = dispRaw * TOON_UNITS_PER_RAW
+    local step = perform_air_step(m, 0) -- Toontown has no ledge grab/hang
+    local movedUnits = toon_horizontal_distance(m, prevX, prevZ)
+
+    -- Lifter applies gravity after computing the displacement and reports the post-gravity velocity as impact.
+    local nextVyRaw = st.vyRaw - TOON_GRAVITY_PER_FRAME_RAW
+
+    if step == AIR_STEP_LANDED then
+        local impactRaw = nextVyRaw
+        st.vyRaw = 0.0
+        st.airActive = false
+        if impactRaw < TOON_HARD_LANDING_IMPACT_RAW then
+            st.landClip = (st.airKind == 2) and "leap_zend" or "jump-zend"
+            st.landTimer = TOON_HARD_LAND_ANIM_FRAMES
+            st.jumpDelay = TOON_JUMP_DELAY_HARD
+        elseif impactRaw < TOON_SOFT_LANDING_IMPACT_RAW then
+            st.landClip = nil
+            st.landTimer = 0
+            st.jumpDelay = TOON_JUMP_DELAY_SOFT
+        else
+            st.landClip = nil
+            st.landTimer = 0
+            st.jumpDelay = 0
+        end
+        st.airKind = 0
+        m.vel.y = 0.0
+        set_mario_action(m, (mag > 0.0) and ACT_WALKING or ACT_IDLE, 0)
+        m.forwardVel = movedUnits / TOON_RAW_PER_FRAME
+        m.slideVelX = m.vel.x
+        m.slideVelZ = m.vel.z
+        if st.landTimer > 0 and st.landClip then
+            toon_set_anim(m, st.landClip, 1.0)
+        else
+            toon_set_locomotion_anim(m, st, movedUnits)
+        end
+        return 0
+    elseif step == AIR_STEP_HIT_LAVA_WALL then
+        st.vyRaw = 0.0
+        st.airActive = false
+        m.vel.x = 0.0
+        m.vel.y = 0.0
+        m.vel.z = 0.0
+        set_mario_action(m, ACT_LAVA_BOOST, 0)
+        return 0
+    end
+
+    st.vyRaw = nextVyRaw
+    -- Ceiling collision zeroes m.vel[1] inside perform_air_step; stop upward velocity too.
+    if st.vyRaw > 0.0 and m.vel.y <= 0.0 then
+        st.vyRaw = 0.0
+    end
+
+    if st.airKind == 1 then
+        toon_set_anim(m, "jump-zhang", 1.0)
+    elseif st.airKind == 2 then
+        toon_set_anim(m, "leap_zhang", 1.0)
+    else
+        -- Walking off a ledge keeps the Toontown locomotion animation while falling.
+        toon_set_locomotion_anim(m, st, movedUnits)
+    end
+    return 0
+end
+
+-- ACTION_HOOK_CONTINUE_EXECUTION = -1 lets vanilla actions run for non-Toon players.
+local function toon_hook_ground(m)
+    if not toon_is_active_player(m) then return -1 end
+    return toon_ground_action(m)
+end
+
+local function toon_hook_air(m)
+    if not toon_is_active_player(m) then return -1 end
+    return toon_air_action(m)
+end
+
+-- Vertical motion is integrated in toon_air_action with Toontown's lifter math,
+-- so engine gravity is suppressed for active Toon air actions.
+local function toon_hook_gravity(m)
+    if not toon_is_active_player(m) then return -1 end
+    return 0
+end
+
+hook_mario_action(ACT_IDLE, { every_frame = toon_hook_ground })
+hook_mario_action(ACT_WALKING, { every_frame = toon_hook_ground })
+hook_mario_action(ACT_JUMP, { every_frame = toon_hook_air, gravity = toon_hook_gravity })
+hook_mario_action(ACT_FREEFALL, { every_frame = toon_hook_air, gravity = toon_hook_gravity })
+
+--- Character Select animation table (all clips are converted Toontown BAM animations from toon_anims.lua) ---
+function TOON_BUILD_ANIM_TABLE()
+    local animTable = {}
+    local function mapAnim(charAnimID, clip)
+        if charAnimID == nil then return end
+        local info = TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO[clip]
+        if info then
+            animTable[charAnimID] = info.name
+        end
+    end
+
+    mapAnim(_G.charSelect.CS_ANIM_MENU, "neutral")
+
+    -- 0..3
+    mapAnim(CHAR_ANIM_SLOW_LEDGE_GRAB, "jump-zstart")
+    mapAnim(CHAR_ANIM_FALL_OVER_BACKWARDS, "conked")
+    mapAnim(CHAR_ANIM_BACKWARD_AIR_KB, "conked")
+    mapAnim(CHAR_ANIM_DYING_ON_BACK, "conked")
+
+    -- 4..7
+    mapAnim(CHAR_ANIM_BACKFLIP, "jump-back-right")
+    mapAnim(CHAR_ANIM_CLIMB_UP_POLE, "run")
+    mapAnim(CHAR_ANIM_GRAB_POLE_SHORT, "right-hand")
+    mapAnim(CHAR_ANIM_GRAB_POLE_SWING_PART1, "right-hand")
+
+    -- 8..11
+    mapAnim(CHAR_ANIM_GRAB_POLE_SWING_PART2, "right-hand")
+    mapAnim(CHAR_ANIM_HANDSTAND_IDLE, "neutral")
+    mapAnim(CHAR_ANIM_HANDSTAND_JUMP, "jump-zhang")
+    mapAnim(CHAR_ANIM_START_HANDSTAND, "jump-back-right")
+
+    -- 12..15
+    mapAnim(CHAR_ANIM_RETURN_FROM_HANDSTAND, "neutral")
+    mapAnim(CHAR_ANIM_IDLE_ON_POLE, "neutral")
+    mapAnim(CHAR_ANIM_A_POSE, "neutral")
+    mapAnim(CHAR_ANIM_SKID_ON_GROUND, "sidestep-left")
+
+    -- 16..19
+    mapAnim(CHAR_ANIM_STOP_SKID, "sidestep-left")
+    mapAnim(CHAR_ANIM_CROUCH_FROM_FAST_LONGJUMP, "duck")
+    mapAnim(CHAR_ANIM_CROUCH_FROM_SLOW_LONGJUMP, "duck")
+    mapAnim(CHAR_ANIM_FAST_LONGJUMP, "leap_zhanglong")
+
+    -- 20..23
+    mapAnim(CHAR_ANIM_SLOW_LONGJUMP, "leap_zhang")
+    mapAnim(CHAR_ANIM_AIRBORNE_ON_STOMACH, "leap_z")
+    mapAnim(CHAR_ANIM_WALK_WITH_LIGHT_OBJ, "walk")
+    mapAnim(CHAR_ANIM_RUN_WITH_LIGHT_OBJ, "run")
+
+    -- 24..27
+    mapAnim(CHAR_ANIM_SLOW_WALK_WITH_LIGHT_OBJ, "walk")
+    mapAnim(CHAR_ANIM_SHIVERING_WARMING_HAND, "cringe")
+    mapAnim(CHAR_ANIM_SHIVERING_RETURN_TO_IDLE, "cringe")
+    mapAnim(CHAR_ANIM_SHIVERING, "cringe")
+
+    -- 28..31
+    mapAnim(CHAR_ANIM_CLIMB_DOWN_LEDGE, "duck")
+    mapAnim(CHAR_ANIM_CREDITS_WAVING, "wave")
+    mapAnim(CHAR_ANIM_CREDITS_LOOK_UP, "neutral")
+    mapAnim(CHAR_ANIM_CREDITS_RETURN_FROM_LOOK_UP, "neutral")
+
+    -- 32..35
+    mapAnim(CHAR_ANIM_CREDITS_RAISE_HAND, "right-point")
+    mapAnim(CHAR_ANIM_CREDITS_LOWER_HAND, "neutral")
+    mapAnim(CHAR_ANIM_CREDITS_TAKE_OFF_CAP, "right-hand-start")
+    mapAnim(CHAR_ANIM_CREDITS_START_WALK_LOOK_UP, "walk")
+
+    -- 36..39
+    mapAnim(CHAR_ANIM_CREDITS_LOOK_BACK_THEN_RUN, "run")
+    mapAnim(CHAR_ANIM_FINAL_BOWSER_RAISE_HAND_SPIN, "victory-dance")
+    mapAnim(CHAR_ANIM_FINAL_BOWSER_WING_CAP_TAKE_OFF, "leap_zhanglong")
+    mapAnim(CHAR_ANIM_CREDITS_PEACE_SIGN, "give-props")
+
+    -- 40..43
+    mapAnim(CHAR_ANIM_STAND_UP_FROM_LAVA_BOOST, "neutral")
+    mapAnim(CHAR_ANIM_FIRE_LAVA_BURN, "angry")
+    mapAnim(CHAR_ANIM_WING_CAP_FLY, "leap_zhanglong")
+    mapAnim(CHAR_ANIM_HANG_ON_OWL, "right-hand")
+
+    -- 44..47
+    mapAnim(CHAR_ANIM_LAND_ON_STOMACH, "conked")
+    mapAnim(CHAR_ANIM_AIR_FORWARD_KB, "cringe")
+    mapAnim(CHAR_ANIM_DYING_ON_STOMACH, "conked")
+    mapAnim(CHAR_ANIM_SUFFOCATING, "cringe")
+
+    -- 48..51
+    mapAnim(CHAR_ANIM_COUGHING, "cringe")
+    mapAnim(CHAR_ANIM_THROW_CATCH_KEY, "pie-throw")
+    mapAnim(CHAR_ANIM_DYING_FALL_OVER, "conked")
+    mapAnim(CHAR_ANIM_IDLE_ON_LEDGE, "neutral")
+
+    -- 52..55
+    mapAnim(CHAR_ANIM_FAST_LEDGE_GRAB, "jump-zstart")
+    mapAnim(CHAR_ANIM_HANG_ON_CEILING, "duck")
+    mapAnim(CHAR_ANIM_PUT_CAP_ON, "right-hand-start")
+    mapAnim(CHAR_ANIM_TAKE_CAP_OFF_THEN_ON, "right-hand")
+
+    -- 56..59
+    mapAnim(CHAR_ANIM_QUICKLY_PUT_CAP_ON, "right-hand")
+    mapAnim(CHAR_ANIM_HEAD_STUCK_IN_GROUND, "conked")
+    mapAnim(CHAR_ANIM_GROUND_POUND_LANDING, "duck")
+    mapAnim(CHAR_ANIM_TRIPLE_JUMP_GROUND_POUND, "jump-zstart")
+
+    -- 60..63
+    mapAnim(CHAR_ANIM_START_GROUND_POUND, "duck")
+    mapAnim(CHAR_ANIM_GROUND_POUND, "duck")
+    mapAnim(CHAR_ANIM_BOTTOM_STUCK_IN_GROUND, "conked")
+    mapAnim(CHAR_ANIM_IDLE_WITH_LIGHT_OBJ, "neutral")
+
+    -- 64..67
+    mapAnim(CHAR_ANIM_JUMP_LAND_WITH_LIGHT_OBJ, "jump-zend")
+    mapAnim(CHAR_ANIM_JUMP_WITH_LIGHT_OBJ, "jump-zhang")
+    mapAnim(CHAR_ANIM_FALL_LAND_WITH_LIGHT_OBJ, "jump-zend")
+    mapAnim(CHAR_ANIM_FALL_WITH_LIGHT_OBJ, "jump-zhang")
+
+    -- 68..71
+    mapAnim(CHAR_ANIM_FALL_FROM_SLIDING_WITH_LIGHT_OBJ, "jump-zhang")
+    mapAnim(CHAR_ANIM_SLIDING_ON_BOTTOM_WITH_LIGHT_OBJ, "sidestep-left")
+    mapAnim(CHAR_ANIM_STAND_UP_FROM_SLIDING_WITH_LIGHT_OBJ, "neutral")
+    mapAnim(CHAR_ANIM_RIDING_SHELL, "duck")
+
+    -- 72..75
+    mapAnim(CHAR_ANIM_WALKING, "walk")
+    mapAnim(CHAR_ANIM_FORWARD_FLIP, "leap_zhanglong")
+    mapAnim(CHAR_ANIM_JUMP_RIDING_SHELL, "jump-zhang")
+    mapAnim(CHAR_ANIM_LAND_FROM_DOUBLE_JUMP, "jump-zend")
+
+    -- 76..79
+    mapAnim(CHAR_ANIM_DOUBLE_JUMP_FALL, "jump-zhang")
+    mapAnim(CHAR_ANIM_SINGLE_JUMP, "jump-zhang")
+    mapAnim(CHAR_ANIM_LAND_FROM_SINGLE_JUMP, "jump-zend")
+    mapAnim(CHAR_ANIM_AIR_KICK, "jump-back-right")
+
+    -- 80..83
+    mapAnim(CHAR_ANIM_DOUBLE_JUMP_RISE, "jump-zhang")
+    mapAnim(CHAR_ANIM_START_FORWARD_SPINNING, "leap_zhanglong")
+    mapAnim(CHAR_ANIM_THROW_LIGHT_OBJECT, "pie-throw")
+    mapAnim(CHAR_ANIM_FALL_FROM_SLIDE_KICK, "jump-zhang")
+
+    -- 84..87
+    mapAnim(CHAR_ANIM_BEND_KNESS_RIDING_SHELL, "duck")
+    mapAnim(CHAR_ANIM_LEGS_STUCK_IN_GROUND, "conked")
+    mapAnim(CHAR_ANIM_GENERAL_FALL, "jump-zhang")
+    mapAnim(CHAR_ANIM_GENERAL_LAND, "jump-zend")
+
+    -- 88..91
+    mapAnim(CHAR_ANIM_BEING_GRABBED, "cringe")
+    mapAnim(CHAR_ANIM_GRAB_HEAVY_OBJECT, "right-hand-start")
+    mapAnim(CHAR_ANIM_SLOW_LAND_FROM_DIVE, "jump-zend")
+    mapAnim(CHAR_ANIM_FLY_FROM_CANNON, "leap_zhanglong")
+
+    -- 92..95
+    mapAnim(CHAR_ANIM_MOVE_ON_WIRE_NET_RIGHT, "sidestep-left")
+    mapAnim(CHAR_ANIM_MOVE_ON_WIRE_NET_LEFT, "sidestep-left")
+    mapAnim(CHAR_ANIM_MISSING_CAP, "neutral")
+    mapAnim(CHAR_ANIM_PULL_DOOR_WALK_IN, "walk")
+
+    -- 96..99
+    mapAnim(CHAR_ANIM_PUSH_DOOR_WALK_IN, "walk")
+    mapAnim(CHAR_ANIM_UNLOCK_DOOR, "press-button")
+    mapAnim(CHAR_ANIM_START_REACH_POCKET, "right-hand-start")
+    mapAnim(CHAR_ANIM_REACH_POCKET, "right-hand")
+
+    -- 100..103
+    mapAnim(CHAR_ANIM_STOP_REACH_POCKET, "neutral")
+    mapAnim(CHAR_ANIM_GROUND_THROW, "pie-throw")
+    mapAnim(CHAR_ANIM_GROUND_KICK, "jump-back-right")
+    mapAnim(CHAR_ANIM_FIRST_PUNCH, "right-hand-start")
+
+    -- 104..107
+    mapAnim(CHAR_ANIM_SECOND_PUNCH, "right-hand")
+    mapAnim(CHAR_ANIM_FIRST_PUNCH_FAST, "right-hand-start")
+    mapAnim(CHAR_ANIM_SECOND_PUNCH_FAST, "right-hand")
+    mapAnim(CHAR_ANIM_PICK_UP_LIGHT_OBJ, "press-button")
+
+    -- 108..111
+    mapAnim(CHAR_ANIM_PUSHING, "press-button")
+    mapAnim(CHAR_ANIM_START_RIDING_SHELL, "duck")
+    mapAnim(CHAR_ANIM_PLACE_LIGHT_OBJ, "right-hand")
+    mapAnim(CHAR_ANIM_FORWARD_SPINNING, "leap_zhanglong")
+
+    -- 112..115
+    mapAnim(CHAR_ANIM_BACKWARD_SPINNING, "leap_zhanglong")
+    mapAnim(CHAR_ANIM_BREAKDANCE, "victory-dance")
+    mapAnim(CHAR_ANIM_RUNNING, "run")
+    mapAnim(CHAR_ANIM_RUNNING_UNUSED, "run")
+
+    -- 116..119
+    mapAnim(CHAR_ANIM_SOFT_BACK_KB, "conked")
+    mapAnim(CHAR_ANIM_SOFT_FRONT_KB, "cringe")
+    mapAnim(CHAR_ANIM_DYING_IN_QUICKSAND, "conked")
+    mapAnim(CHAR_ANIM_IDLE_IN_QUICKSAND, "conked")
+
+    -- 120..123
+    mapAnim(CHAR_ANIM_MOVE_IN_QUICKSAND, "cringe")
+    mapAnim(CHAR_ANIM_ELECTROCUTION, "conked")
+    mapAnim(CHAR_ANIM_SHOCKED, "conked")
+    mapAnim(CHAR_ANIM_BACKWARD_KB, "conked")
+
+    -- 124..127
+    mapAnim(CHAR_ANIM_FORWARD_KB, "cringe")
+    mapAnim(CHAR_ANIM_IDLE_HEAVY_OBJ, "neutral")
+    mapAnim(CHAR_ANIM_STAND_AGAINST_WALL, "neutral")
+    mapAnim(CHAR_ANIM_SIDESTEP_LEFT, "sidestep-left")
+
+    -- 128..131
+    mapAnim(CHAR_ANIM_SIDESTEP_RIGHT, "jump-back-right")
+    mapAnim(CHAR_ANIM_START_SLEEP_IDLE, "neutral")
+    mapAnim(CHAR_ANIM_START_SLEEP_SCRATCH, "neutral")
+    mapAnim(CHAR_ANIM_START_SLEEP_YAWN, "neutral")
+
+    -- 132..135
+    mapAnim(CHAR_ANIM_START_SLEEP_SITTING, "conked")
+    mapAnim(CHAR_ANIM_SLEEP_IDLE, "neutral")
+    mapAnim(CHAR_ANIM_SLEEP_START_LYING, "conked")
+    mapAnim(CHAR_ANIM_SLEEP_LYING, "conked")
+
+    -- 136..139
+    mapAnim(CHAR_ANIM_DIVE, "leap_z")
+    mapAnim(CHAR_ANIM_SLIDE_DIVE, "leap_z")
+    mapAnim(CHAR_ANIM_GROUND_BONK, "conked")
+    mapAnim(CHAR_ANIM_STOP_SLIDE_LIGHT_OBJ, "duck")
+
+    -- 140..143
+    mapAnim(CHAR_ANIM_SLIDE_KICK, "sidestep-left")
+    mapAnim(CHAR_ANIM_CROUCH_FROM_SLIDE_KICK, "duck")
+    mapAnim(CHAR_ANIM_SLIDE_MOTIONLESS, "sidestep-left")
+    mapAnim(CHAR_ANIM_STOP_SLIDE, "duck")
+
+    -- 144..147
+    mapAnim(CHAR_ANIM_FALL_FROM_SLIDE, "jump-zhang")
+    mapAnim(CHAR_ANIM_SLIDE, "sidestep-left")
+    mapAnim(CHAR_ANIM_TIPTOE, "walk")
+    mapAnim(CHAR_ANIM_TWIRL_LAND, "jump-zend")
+
+    -- 148..151
+    mapAnim(CHAR_ANIM_TWIRL, "leap_zhanglong")
+    mapAnim(CHAR_ANIM_START_TWIRL, "leap_zhang")
+    mapAnim(CHAR_ANIM_STOP_CROUCHING, "duck")
+    mapAnim(CHAR_ANIM_START_CROUCHING, "duck")
+
+    -- 152..155
+    mapAnim(CHAR_ANIM_CROUCHING, "duck")
+    mapAnim(CHAR_ANIM_CRAWLING, "duck")
+    mapAnim(CHAR_ANIM_STOP_CRAWLING, "duck")
+    mapAnim(CHAR_ANIM_START_CRAWLING, "duck")
+
+    -- 156..159
+    mapAnim(CHAR_ANIM_SUMMON_STAR, "give-props")
+    mapAnim(CHAR_ANIM_RETURN_STAR_APPROACH_DOOR, "walk")
+    mapAnim(CHAR_ANIM_BACKWARDS_WATER_KB, "cringe")
+    mapAnim(CHAR_ANIM_SWIM_WITH_OBJ_PART1, "run")
+
+    -- 160..163
+    mapAnim(CHAR_ANIM_SWIM_WITH_OBJ_PART2, "run")
+    mapAnim(CHAR_ANIM_FLUTTERKICK_WITH_OBJ, "run")
+    mapAnim(CHAR_ANIM_WATER_ACTION_END_WITH_OBJ, "neutral")
+    mapAnim(CHAR_ANIM_STOP_GRAB_OBJ_WATER, "right-hand")
+
+    -- 164..167
+    mapAnim(CHAR_ANIM_WATER_IDLE_WITH_OBJ, "right-hand")
+    mapAnim(CHAR_ANIM_DROWNING_PART1, "conked")
+    mapAnim(CHAR_ANIM_DROWNING_PART2, "conked")
+    mapAnim(CHAR_ANIM_WATER_DYING, "conked")
+
+    -- 168..171
+    mapAnim(CHAR_ANIM_WATER_FORWARD_KB, "cringe")
+    mapAnim(CHAR_ANIM_FALL_FROM_WATER, "jump-zhang")
+    mapAnim(CHAR_ANIM_SWIM_PART1, "run")
+    mapAnim(CHAR_ANIM_SWIM_PART2, "run")
+
+    -- 172..175
+    mapAnim(CHAR_ANIM_FLUTTERKICK, "run")
+    mapAnim(CHAR_ANIM_WATER_ACTION_END, "neutral")
+    mapAnim(CHAR_ANIM_WATER_PICK_UP_OBJ, "press-button")
+    mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART2, "right-hand")
+
+    -- 176..179
+    mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART1, "right-hand-start")
+    mapAnim(CHAR_ANIM_WATER_THROW_OBJ, "pie-throw")
+    mapAnim(CHAR_ANIM_WATER_IDLE, "neutral")
+    mapAnim(CHAR_ANIM_WATER_STAR_DANCE, "victory-dance")
+
+    -- 180..183
+    mapAnim(CHAR_ANIM_RETURN_FROM_WATER_STAR_DANCE, "victory-dance")
+    mapAnim(CHAR_ANIM_GRAB_BOWSER, "right-hand-start")
+    mapAnim(CHAR_ANIM_SWINGING_BOWSER, "pie-throw")
+    mapAnim(CHAR_ANIM_RELEASE_BOWSER, "right-hand")
+
+    -- 184..187
+    mapAnim(CHAR_ANIM_HOLDING_BOWSER, "right-hand")
+    mapAnim(CHAR_ANIM_HEAVY_THROW, "pie-throw")
+    mapAnim(CHAR_ANIM_WALK_PANTING, "walk")
+    mapAnim(CHAR_ANIM_WALK_WITH_HEAVY_OBJ, "walk")
+
+    -- 188..191
+    mapAnim(CHAR_ANIM_TURNING_PART1, "walk")
+    mapAnim(CHAR_ANIM_TURNING_PART2, "walk")
+    mapAnim(CHAR_ANIM_SLIDEFLIP_LAND, "jump-zend")
+    mapAnim(CHAR_ANIM_SLIDEFLIP, "jump-back-right")
+
+    -- 192..195
+    mapAnim(CHAR_ANIM_TRIPLE_JUMP_LAND, "jump-zend")
+    mapAnim(CHAR_ANIM_TRIPLE_JUMP, "leap_zhang")
+    mapAnim(CHAR_ANIM_FIRST_PERSON, "neutral")
+    mapAnim(CHAR_ANIM_IDLE_HEAD_LEFT, "neutral")
+
+    -- 196..199
+    mapAnim(CHAR_ANIM_IDLE_HEAD_RIGHT, "neutral")
+    mapAnim(CHAR_ANIM_IDLE_HEAD_CENTER, "neutral")
+    mapAnim(CHAR_ANIM_HANDSTAND_LEFT, "neutral")
+    mapAnim(CHAR_ANIM_HANDSTAND_RIGHT, "neutral")
+
+    -- 200..203
+    mapAnim(CHAR_ANIM_WAKE_FROM_SLEEP, "neutral")
+    mapAnim(CHAR_ANIM_WAKE_FROM_LYING, "neutral")
+    mapAnim(CHAR_ANIM_START_TIPTOE, "walk")
+    mapAnim(CHAR_ANIM_SLIDEJUMP, "leap_zhang")
+
+    -- 204..207
+    mapAnim(CHAR_ANIM_START_WALLKICK, "jump-back-right")
+    mapAnim(CHAR_ANIM_STAR_DANCE, "victory-dance")
+    mapAnim(CHAR_ANIM_RETURN_FROM_STAR_DANCE, "victory-dance")
+    mapAnim(CHAR_ANIM_FORWARD_SPINNING_FLIP, "leap_zhanglong")
+
+    -- 208..208
+    mapAnim(CHAR_ANIM_TRIPLE_JUMP_FLY, "leap_zhang")
+
+    -- Safe fallback for any remaining CharacterAnimID: show the Toon's neutral pose.
+    setmetatable(animTable, {
+        __index = function(_, key)
+            if type(key) == "number" and key >= 0 and key < CHAR_ANIM_MAX then
+                local info = TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO["neutral"]
+                return info and info.name or nil
+            end
+            return nil
+        end,
+    })
+    return animTable
+end
