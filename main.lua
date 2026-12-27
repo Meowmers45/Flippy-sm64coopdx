@@ -1,5 +1,5 @@
 -- name: [CS] Toon (Flippy)
--- description: A playable Toon from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations and ported GravityWalker movement, jump, gravity, smooth turning and landing physics.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
+-- description: A playable Toon from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height checkbox. Hold L to sprint (1.25x run), hold X to walk.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
 
 local TEXT_MOD_NAME = get_active_mod().name
 
@@ -7,6 +7,18 @@ local TEXT_MOD_NAME = get_active_mod().name
 if not _G.charSelectExists then
     djui_popup_create("\\#ffffdc\\\n"..TEXT_MOD_NAME.."\nRequires the Character Select Mod\nto use as a Library!\n\nPlease turn on the Character Select Mod\nand Restart the Room!", 6)
     return 0
+end
+
+-- Mod menu settings / controls
+if hook_mod_menu_text then
+    hook_mod_menu_text("Jump Height: Toontown (enable below for Mario)")
+    hook_mod_menu_text("Sprint: hold L (1.25x run speed)")
+    hook_mod_menu_text("Walk: hold X (slow walk)")
+end
+if hook_mod_menu_checkbox then
+    hook_mod_menu_checkbox("Mario Jump Height", false, function(index, value)
+        if TOON_SET_MARIO_JUMP then TOON_SET_MARIO_JUMP(value) end
+    end)
 end
 
 --- Load Models ---

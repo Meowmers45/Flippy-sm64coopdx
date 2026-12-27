@@ -11,6 +11,16 @@ local TOON_UNITS_PER_RAW = 34.85725812009392
 local TOON_RAW_PER_FRAME = TOON_UNITS_PER_RAW / 30.0
 local TWO_PI = math.pi * 2.0
 
+-- Mod-menu options (registered in main.lua). Default: ported Toontown jump height.
+TOON_SETTINGS = TOON_SETTINGS or { marioJump = false }
+function TOON_SET_MARIO_JUMP(enabled)
+    TOON_SETTINGS.marioJump = enabled == true
+end
+
+-- Controller bit assignments (fallbacks if globals are unavailable in a test harness).
+local TOON_BUTTON_X = CONT_X or 0x0040
+local TOON_BUTTON_L = CONT_L or 0x0020
+
 -- GravityWalker / OTPGlobals constants (raw Toontown units, 30 Hz update rate).
 -- CollisionHandlerGravity in Panda3D integrates exact constant-acceleration motion:
 --   dz = v*dt - 0.5*g*dt*dt ; v' = v - g*dt
@@ -21,11 +31,23 @@ local TOON_HALF_GRAVITY_DT2_RAW = 0.5 * TOON_GRAVITY_RAW * TOON_DT * TOON_DT
 local TOON_GRAVITY_PER_FRAME_RAW = TOON_GRAVITY_RAW * TOON_DT
 local TOON_JUMP_SPEED_RAW = 24.0          -- OTPGlobals.ToonJumpForce
 local TOON_FORWARD_SPEED_RAW = 20.0       -- OTPGlobals.ToonForwardSpeed = 16.0 * 1.25
+local TOON_FORWARD_SLOW_SPEED_RAW = 6.0   -- OTPGlobals.ToonForwardSlowSpeed (walk button)
+local TOON_SPRINT_FACTOR = 1.25           -- Sprint button (L): run speed x1.00 -> x1.25
 local TOON_HARD_LANDING_IMPACT_RAW = -30.0 -- GravityWalker: impact < -30 -> jumpHardLand (1.0s land anim, 0.3s jump delay)
 local TOON_SOFT_LANDING_IMPACT_RAW = -5.0  -- GravityWalker: impact < -5  -> jumpLand with 0.2s jump delay
 local TOON_FORWARD_SPEED = TOON_FORWARD_SPEED_RAW * TOON_RAW_PER_FRAME -- SM64 units / frame
+local TOON_SLOW_FORWARD_SPEED = TOON_FORWARD_SLOW_SPEED_RAW * TOON_RAW_PER_FRAME -- SM64 units / frame
 local TOON_WALK_CUTOFF = 0.5              -- OTPGlobals.WalkCutOff
 local TOON_RUN_CUTOFF = 8.0               -- OTPGlobals.RunCutOff
+
+-- Vanilla SM64 jump/gravity values used when "Mario Jump Height" is enabled.
+local TOON_MARIO_JUMP_BASE = 42.0             -- ACT_JUMP: vel[1] = 42 + forwardVel * 0.25
+local TOON_MARIO_JUMP_FWD_MULT = 0.25
+local TOON_MARIO_GRAVITY_PER_FRAME = 4.0      -- SM64 gravity, units / frame^2
+local TOON_MARIO_MAX_FALL_SPEED = 75.0        -- SM64 terminal fall speed, units / frame
+local TOON_MARIO_GRAVITY_RAW = TOON_MARIO_GRAVITY_PER_FRAME / (TOON_UNITS_PER_RAW * TOON_DT * TOON_DT)
+local TOON_MARIO_HARD_LANDING_IMPACT = -55.0  -- units/frame (normal Mario jump lands around -42..-48)
+local TOON_MARIO_SOFT_LANDING_IMPACT = -8.0   -- units/frame
 local TOON_TURN_RATIO = 1.0 - 0.6         -- 1 - TURN_SMOOTHING^(dt*SMOOTH_TURN_RATE) at 30 Hz
 local TOON_JUMP_DELAY_HARD = 9            -- startJumpDelay(0.3)
 local TOON_JUMP_DELAY_SOFT = 6            -- startJumpDelay(0.2)
@@ -112,6 +134,21 @@ local function toon_read_input(m)
     return mag, m.intendedYaw or m.faceAngle.y
 end
 
+local function toon_read_buttons(m)
+    local ctrl = m.controller
+    local down = (ctrl and ctrl.buttonDown) or 0
+    return (down & TOON_BUTTON_X) ~= 0, (down & TOON_BUTTON_L) ~= 0
+end
+
+local function toon_use_mario_jump()
+    return TOON_SETTINGS ~= nil and TOON_SETTINGS.marioJump == true
+end
+
+local function toon_gravity_raw()
+    if toon_use_mario_jump() then return TOON_MARIO_GRAVITY_RAW end
+    return TOON_GRAVITY_RAW
+end
+
 -- Applies one of our converted Toontown clips to marioObj and advances its own
 -- sub-frame clock (Toontown clip timing is preserved at 30 Hz).
 local function toon_set_anim(m, clip, rate)
@@ -173,9 +210,16 @@ local function toon_set_locomotion_anim(m, st, speedUnits)
 end
 
 -- Applies GravityWalker modern-control horizontal velocity + smooth turn toward movement.
-local function toon_apply_horizontal(m, mag, yaw)
-    local speedUnits = TOON_FORWARD_SPEED * mag
+-- Walk (X) forces Toontown's slow forward speed; Sprint (L) scales run speed by 1.25x.
+local function toon_apply_horizontal(m, mag, yaw, walking, sprinting)
+    local speedUnits = 0.0
     if mag > 0.0 then
+        if walking then
+            speedUnits = TOON_SLOW_FORWARD_SPEED * mag
+        else
+            speedUnits = TOON_FORWARD_SPEED * mag
+            if sprinting then speedUnits = speedUnits * TOON_SPRINT_FACTOR end
+        end
         local rad = yaw * (TWO_PI / 65536.0)
         m.vel.x = math.sin(rad) * speedUnits
         m.vel.z = math.cos(rad) * speedUnits
@@ -207,6 +251,7 @@ local function toon_ground_action(m)
     if mario_check_object_grab(m) ~= 0 then return 0 end
 
     local mag, yaw = toon_read_input(m)
+    local walking, sprinting = toon_read_buttons(m)
     local jumpHeld = (m.input & INPUT_A_DOWN) ~= 0
 
     -- Toontown GravityWalker: jump when grounded and mayJump (jump delay after landings).
@@ -215,15 +260,26 @@ local function toon_ground_action(m)
         st.landTimer = 0
         st.landClip = nil
         st.airActive = true
-        st.vyRaw = TOON_JUMP_SPEED_RAW
+        local marioJump = toon_use_mario_jump()
         set_mario_action(m, ACT_JUMP, 0)
-        -- set_mario_action(ACT_JUMP) installs Mario's jump; replace it with the first
-        -- GravityWalker lifter integration step (jump starts moving on the same frame).
-        toon_apply_horizontal(m, mag, yaw)
-        local dispRaw = st.vyRaw * TOON_DT - TOON_HALF_GRAVITY_DT2_RAW
+        -- set_mario_action(ACT_JUMP) installs Mario's jump; replace horizontal/vertical
+        -- values with the selected Toontown or Mario jump integration below.
+        local speedUnits = toon_apply_horizontal(m, mag, yaw, walking, sprinting)
+        if marioJump then
+            -- SM64 ACT_JUMP: vel[1] = 42 + forwardVel * 0.25 (units/frame).
+            local jumpUnitsFrame = TOON_MARIO_JUMP_BASE + speedUnits * TOON_MARIO_JUMP_FWD_MULT
+            st.vyRaw = jumpUnitsFrame / TOON_RAW_PER_FRAME
+        else
+            st.vyRaw = TOON_JUMP_SPEED_RAW
+        end
+        local gravityRaw = toon_gravity_raw()
+        local dispRaw = st.vyRaw * TOON_DT - 0.5 * gravityRaw * TOON_DT * TOON_DT
         m.vel.y = dispRaw * TOON_UNITS_PER_RAW
         local step = perform_air_step(m, 0)
-        st.vyRaw = st.vyRaw - TOON_GRAVITY_PER_FRAME_RAW
+        st.vyRaw = st.vyRaw - gravityRaw * TOON_DT
+        if marioJump and st.vyRaw < (-TOON_MARIO_MAX_FALL_SPEED / TOON_RAW_PER_FRAME) then
+            st.vyRaw = -TOON_MARIO_MAX_FALL_SPEED / TOON_RAW_PER_FRAME
+        end
         if st.vyRaw > 0.0 and m.vel.y <= 0.0 then st.vyRaw = 0.0 end
         if step == AIR_STEP_HIT_LAVA_WALL then
             st.vyRaw = 0.0
@@ -242,7 +298,7 @@ local function toon_ground_action(m)
         set_mario_action(m, wantAction, 0)
     end
 
-    toon_apply_horizontal(m, mag, yaw)
+    toon_apply_horizontal(m, mag, yaw, walking, sprinting)
     m.vel.y = 0.0
 
     local prevX, prevZ = m.pos.x, m.pos.z
@@ -269,6 +325,9 @@ local function toon_air_action(m)
     if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
 
     local mag, yaw = toon_read_input(m)
+    local walking, sprinting = toon_read_buttons(m)
+    local marioJump = toon_use_mario_jump()
+    local gravityRaw = toon_gravity_raw()
 
     -- If we entered a vanilla air action (e.g. bounce/cannon), adopt current vertical speed.
     if not st.airActive then
@@ -281,28 +340,47 @@ local function toon_air_action(m)
         end
     end
 
-    toon_apply_horizontal(m, mag, yaw)
+    toon_apply_horizontal(m, mag, yaw, walking, sprinting)
 
     local prevX, prevZ = m.pos.x, m.pos.z
 
+    -- Vanilla Mario terminal fall speed cap (units/frame -> raw/second).
+    if marioJump then
+        local maxFallRaw = -TOON_MARIO_MAX_FALL_SPEED / TOON_RAW_PER_FRAME
+        if st.vyRaw < maxFallRaw then st.vyRaw = maxFallRaw end
+    end
+
     -- CollisionHandlerGravity step: exact displacement for this frame at st.vyRaw.
-    local dispRaw = st.vyRaw * TOON_DT - TOON_HALF_GRAVITY_DT2_RAW
+    local dispRaw = st.vyRaw * TOON_DT - 0.5 * gravityRaw * TOON_DT * TOON_DT
     m.vel.y = dispRaw * TOON_UNITS_PER_RAW
     local step = perform_air_step(m, 0) -- Toontown has no ledge grab/hang
     local movedUnits = toon_horizontal_distance(m, prevX, prevZ)
 
     -- Lifter applies gravity after computing the displacement and reports the post-gravity velocity as impact.
-    local nextVyRaw = st.vyRaw - TOON_GRAVITY_PER_FRAME_RAW
+    local nextVyRaw = st.vyRaw - gravityRaw * TOON_DT
+    if marioJump then
+        local maxFallRaw = -TOON_MARIO_MAX_FALL_SPEED / TOON_RAW_PER_FRAME
+        if nextVyRaw < maxFallRaw then nextVyRaw = maxFallRaw end
+    end
 
     if step == AIR_STEP_LANDED then
         local impactRaw = nextVyRaw
         st.vyRaw = 0.0
         st.airActive = false
-        if impactRaw < TOON_HARD_LANDING_IMPACT_RAW then
+        local isHard, isSoft
+        if marioJump then
+            local impactUnitsFrame = impactRaw * TOON_RAW_PER_FRAME
+            isHard = impactUnitsFrame < TOON_MARIO_HARD_LANDING_IMPACT
+            isSoft = impactUnitsFrame < TOON_MARIO_SOFT_LANDING_IMPACT
+        else
+            isHard = impactRaw < TOON_HARD_LANDING_IMPACT_RAW
+            isSoft = impactRaw < TOON_SOFT_LANDING_IMPACT_RAW
+        end
+        if isHard then
             st.landClip = (st.airKind == 2) and "leap_zend" or "jump-zend"
             st.landTimer = TOON_HARD_LAND_ANIM_FRAMES
             st.jumpDelay = TOON_JUMP_DELAY_HARD
-        elseif impactRaw < TOON_SOFT_LANDING_IMPACT_RAW then
+        elseif isSoft then
             st.landClip = nil
             st.landTimer = 0
             st.jumpDelay = TOON_JUMP_DELAY_SOFT

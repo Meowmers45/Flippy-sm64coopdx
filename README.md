@@ -6,7 +6,7 @@ The default appearance is **Flippy**, using Flippy's Toon DNA: blue fur, black e
 
 ## Features
 
-- Playable Toon model with 20 animated parts, based on the Toontown Realms Toon rig.
+- Playable Toon model with a 43-joint skeleton and runtime Lua smooth vertex skinning, based on the Toontown Realms Toon rig (fingers, sleeves, shorts, legs and feet deform like the original Panda3D model).
 - Character Select Coop integration with palette presets (Flippy default, Mint, Sunset, Bubblegum, Midnight) and full color customization.
 - **35 converted Toontown animations** — neutral, walk, run, jumps, leaps, landings, wave, duck, victory dance, and more — converted directly from Toontown Realms animation data to SM64 bone-translation animation data (no Mario or template animation data).
 - **Ported Toontown `GravityWalker` physics**:
@@ -16,8 +16,12 @@ The default appearance is **Flippy**, using Flippy's Toon DNA: blue fur, black e
   - Speed-matched walk/run animation playback
   - Separate standing and running jump/leap animations
   - Soft and hard landing detection, landing animations, jump delays, and landing poses
-- Works for local and networked Toon players.
+- Works for local and networked Toon players (each Toon gets its own skinned vertex/display-list buffers).
 - Toontown dog voice clips.
+- **Character controls / mod menu options**:
+  - **Jump height switch** in the mod menu: `Mario Jump Height` checkbox — off (default) uses the ported Toontown jump (24 raw/s jump force, 64.348 raw/s² gravity); on uses vanilla SM64 jump physics (jump velocity `42 + forwardVel * 0.25`, gravity `4.0` units/frame², terminal fall speed `75` units/frame).
+  - **Sprint (hold L)**: scales running speed from x1.00 to x1.25 (20 -> 25 raw/s) with matching run animation playback rate.
+  - **Walk (hold X)**: holds Toontown's slow walk speed (6 raw/s) and plays the walk animation.
 
 ## Requirements
 
@@ -58,9 +62,8 @@ The default appearance is **Flippy**, using Flippy's Toon DNA: blue fur, black e
 ## Animations and physics notes
 
 - Animation timing preserves Toontown's 24 fps clips at SM64's 30 Hz update rate, with a sub-frame animation clock for Toontown-style playback rates and held landing poses.
-- Physics uses the Toontown raw-unit scale (`34.85725812009392` SM64 world units per raw Toontown unit), 30 Hz integration, and Toontown's landing thresholds:
-  - Hard landing: impact velocity below `-30` raw/s
-  - Soft landing: impact velocity below `-5` raw/s
+- Physics uses the Toontown raw-unit scale (`34.85725812009392` SM64 world units per raw Toontown unit) and 30 Hz integration. Toontown jump mode uses Toontown's landing thresholds (hard landing below `-30` raw/s, soft landing below `-5` raw/s); Mario jump mode scales landing thresholds to its units/frame impact speeds so normal jumps still land softly.
+- The model's body (shorts, sleeves, arms, hands/fingers, legs and feet) is smoothly skinned at runtime in `toon_skin.lua` from the 43-joint skeleton animation; the head/eyes stay rigid to the head joint.
 - Vanilla actions such as doors, cannons, warps, cutscenes, and damage temporarily take over and restore Toontown physics cleanly afterward.
 
 ## Credits
