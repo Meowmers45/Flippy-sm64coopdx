@@ -74,6 +74,8 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
 - The model's body (shorts, sleeves, arms, hands/fingers, legs and feet) is smoothly skinned at runtime in `toon_skin.lua` from the 43-joint skeleton animation; the head/eyes stay rigid to the head joint.
 - Vanilla actions such as doors, cannons, warps, cutscenes, holding/throwing objects, and damage temporarily take over and restore Toontown physics cleanly afterward.
 - Punching and grabbing use custom-driven vanilla punch actions with the Toontown `right-hand-start` gesture, so enemy/object hit detection and holding use the engine's normal interaction system while staying responsive.
+- The geo layout includes a held-object hand node (`geo_switch_mario_hand_grab_pos`) under Flippy's right hand, so grabbed objects render in his hand and the engine's held-object last position (HOLP) tracks the hand for throwing and placing down.
+- Enemy shocks use a brief stun with Flippy's looping `cringe` animation, metal-shock sparks, and guaranteed recovery (with 30 frames of invincibility) so Flippy never freezes in `ACT_SHOCKED`.
 - The homing pie uses the Toontown Realms `tart` battle prop mesh/texture converted to a custom SM64 actor (`actors/toon_pie_geo.bin`) with a Lua behavior (`toon_pie.lua`) for homing, impact effects, Bowser damage, breakable-object breaking, and ground-pound shockwaves. The pie only spawns when Flippy's `pie-throw` animation reaches the throw pose (converted clip frame 81), not on the initial Y press.
 
 ## Credits

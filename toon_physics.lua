@@ -58,6 +58,7 @@ local TOON_PUNCH_ACTIVE_END = 9           -- frames whose MARIO_PUNCHING flag ca
 local TOON_PUNCH_ANIM_RATE = 4.5          -- speed up Toontown right-hand-start gesture for punch
 local TOON_PIE_ANIM_RATE = 4.5            -- play speed for Toontown pie-throw clip
 local TOON_PIE_RELEASE_FRAME = 81         -- converted clip frame where Flippy's arm swings forward and releases the pie
+local TOON_SHOCK_FRAMES = 20              -- brief enemy-shock stun before recovering to idle (~0.67s)
 
 local toonStates = {}
 local TOON_TRACKED_ACTIONS = {
@@ -91,6 +92,7 @@ local function toon_get_state(m)
             punchFrame = 0, -- active custom punch frame
             pieThrowActive = false, -- playing the pie-throw windup/throw animation
             pieThrowReleased = false, -- pie has been released at the throw frame
+            shockTimer = 0, -- custom ACT_SHOCKED / ACT_WATER_SHOCKED stun timer
         }
         toonStates[idx] = st
     end
@@ -117,10 +119,16 @@ local function toon_check_external_transition(m, st)
     st.initialized = true
 end
 
-local function toon_is_active_player(m)
+local function toon_is_toon_character(m)
     if not _G.charSelect or not _G.charSelect.gCSPlayers then return false end
     local p = _G.charSelect.gCSPlayers[m.playerIndex]
     if not p or p.modelId ~= E_MODEL_TOON then return false end
+    return true
+end
+
+local function toon_is_active_player(m)
+    if not toon_is_toon_character(m) then return false end
+    local p = _G.charSelect.gCSPlayers[m.playerIndex]
     if p.movesetToggle == false then return false end
     return true
 end
@@ -571,6 +579,68 @@ local function toon_air_action(m)
     return 0
 end
 
+-- Enemy shock stun: vanilla act_shocked only advances actionTimer when
+-- set_character_animation(CHAR_ANIM_SHOCKED) returns to frame 0. Toontown
+-- clips mapped there are long/non-looping, so vanilla could keep actionTimer
+-- at 1 forever and leave Flippy permanently frozen. Drive the stun ourselves
+-- with a fixed duration, a looping cringe clip, vanilla air/floor handling,
+-- and a guaranteed recovery (with brief invincibility) at the end.
+local function toon_shock_action(m, inWater)
+    local st = toon_get_state(m)
+    -- set_mario_action resets actionTimer to 0 on entry (including re-shocks).
+    if (m.actionTimer or 0) == 0 then
+        st.shockTimer = 0
+        st.animClip = nil
+        st.animFrame = 0.0
+        st.jumpDelay = 0
+        st.landTimer = 0
+        st.landClip = nil
+        st.airKind = 0
+        st.airActive = false
+        st.vyRaw = 0.0
+        st.lastVelY = 0.0
+        st.punchFrame = 0
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
+    end
+    st.shockTimer = (st.shockTimer or 0) + 1
+    m.actionTimer = st.shockTimer
+    m.flags = (m.flags or 0) | MARIO_METAL_SHOCK
+    toon_set_anim(m, "cringe", 1.0)
+    m.vel.x = 0.0
+    m.vel.z = 0.0
+    m.forwardVel = 0.0
+    m.slideVelX = 0.0
+    m.slideVelZ = 0.0
+    if inWater then
+        m.vel.y = 0.0
+        m.actionArg = 1
+        if type(perform_water_step) == "function" then
+            perform_water_step(m)
+        end
+    elseif m.actionArg == 0 then
+        -- Shocked in midair: drop to the floor like vanilla act_shocked.
+        if perform_air_step(m, 1) == AIR_STEP_LANDED then
+            m.actionArg = 1
+        end
+    else
+        stop_and_set_height_to_floor(m)
+    end
+    if st.shockTimer >= TOON_SHOCK_FRAMES and (inWater or m.actionArg ~= 0) then
+        m.flags = (m.flags or 0) & ~MARIO_METAL_SHOCK
+        m.invincTimer = 30
+        st.shockTimer = 0
+        m.actionTimer = 0
+        local lowHealth = (m.health or 0x800) < 0x100
+        if inWater then
+            set_mario_action(m, lowHealth and ACT_WATER_DEATH or ACT_WATER_IDLE, 0)
+        else
+            set_mario_action(m, lowHealth and ACT_ELECTROCUTION or ACT_IDLE, 0)
+        end
+    end
+    return 0
+end
+
 -- Responsive Toon punch: uses vanilla ACT_PUNCHING / ACT_MOVE_PUNCHING so engine
 -- interactions (attack flags, object hits, grabbable pickup) work, but drives the
 -- animation/timing ourselves with a fast Toontown gesture instead of the long
@@ -663,6 +733,18 @@ local function toon_hook_punch(m)
     return toon_punch_action(m)
 end
 
+local function toon_hook_shock(m)
+    -- Recover shock even if the custom moveset toggle is off; otherwise the
+    -- Toon's non-looping Character Select shock animation would freeze vanilla.
+    if not toon_is_toon_character(m) then return -1 end
+    return toon_shock_action(m, false)
+end
+
+local function toon_hook_water_shock(m)
+    if not toon_is_toon_character(m) then return -1 end
+    return toon_shock_action(m, true)
+end
+
 -- Vertical motion is integrated in toon_air_action with Toontown's lifter math,
 -- so engine gravity is suppressed for active Toon air actions.
 local function toon_hook_gravity(m)
@@ -676,6 +758,12 @@ hook_mario_action(ACT_JUMP, { every_frame = toon_hook_air, gravity = toon_hook_g
 hook_mario_action(ACT_FREEFALL, { every_frame = toon_hook_air, gravity = toon_hook_gravity })
 hook_mario_action(ACT_PUNCHING, { every_frame = toon_hook_punch })
 hook_mario_action(ACT_MOVE_PUNCHING, { every_frame = toon_hook_punch })
+if ACT_SHOCKED ~= nil then
+    hook_mario_action(ACT_SHOCKED, { every_frame = toon_hook_shock })
+end
+if ACT_WATER_SHOCKED ~= nil then
+    hook_mario_action(ACT_WATER_SHOCKED, { every_frame = toon_hook_water_shock })
+end
 
 --- Character Select animation table (all clips are converted Toontown BAM animations from toon_anims.lua) ---
 function TOON_BUILD_ANIM_TABLE()
@@ -873,7 +961,7 @@ function TOON_BUILD_ANIM_TABLE()
     -- 120..123
     mapAnim(CHAR_ANIM_MOVE_IN_QUICKSAND, "cringe")
     mapAnim(CHAR_ANIM_ELECTROCUTION, "conked")
-    mapAnim(CHAR_ANIM_SHOCKED, "conked")
+    mapAnim(CHAR_ANIM_SHOCKED, "cringe")
     mapAnim(CHAR_ANIM_BACKWARD_KB, "conked")
 
     -- 124..127
