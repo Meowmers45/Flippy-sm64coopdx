@@ -24,11 +24,12 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
   - **Walk (press X to toggle)**: pressing X turns slow walk on/off (Toontown's 6 raw/s walk speed with the walk animation). Turning walk on turns sprint off, and vice versa.
   - **Punch and grab**: B punches with a fast Toontown hand gesture (`right-hand-start`), hitting enemies/objects through SM64 interactions. Pressing B in front of a grabbable object grabs and holds it (walk/jump while holding, press B again to throw).
   - **Enemy bounce**: landing on an enemy bounces Flippy upward with the engine's stomp bounce; vertical physics adopts the bounce velocity. Stomping an enemy also sends out a ground-pound shockwave that triggers nearby ground-pound-only objects.
-  - **Homing pies (press Y)**: pressing Y starts Flippy's Toontown `pie-throw` windup animation; when the animation reaches the actual overhand throw frame, he releases a homing pie using Toontown's `tart` prop model. The pie tracks the nearest enemy or target and:
+  - **Homing pies (press Y)**: pressing Y starts Flippy's Toontown `pie-throw` windup animation; when the animation reaches the actual overhand throw frame, he releases a homing pie using Toontown's `tart` prop model (scaled to 1.25x the size of Flippy's hand) with Toontown's pie-throw sound. The pie tracks the nearest enemy or target and:
     - hurts normal enemies through the engine's attack interactions,
     - damages Bowser (reduces his health, plays his hurt/defeat reactions and defeats him when health reaches zero),
     - breaks breakable objects (breakable boxes, small breakable boxes, exclamation boxes, hidden breakable boxes, Whomp's Fortress breakable walls), and
     - creates a ground-pound shockwave that stomps nearby ground-pound-only objects (blue coin switches, wooden posts, water-level pillars, unused poundable platforms, THI tiny island tops, Whomps, and the Whomp King).
+    - On every disappearance (impact or mid-air expiry), plays Toontown's tart hit sound, spawns the mist puff, and displays Toontown's animated `splat-tart` splat model (text + splatter), which always billboard-faces the camera and repeats on every pie — never only once per level.
   - **Dialog lock**: while a dialog box is on screen (or the player is frozen), Flippy stops moving, jumping, punching, grabbing, and cannot toggle walk/sprint until the dialog closes.
 
 ## Requirements
@@ -76,11 +77,11 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
 - Punching and grabbing use custom-driven vanilla punch actions with the Toontown `right-hand-start` gesture, so enemy/object hit detection and holding use the engine's normal interaction system while staying responsive.
 - The geo layout includes a held-object hand node (`geo_switch_mario_hand_grab_pos`) under Flippy's right hand, so grabbed objects render in his hand and the engine's held-object last position (HOLP) tracks the hand for throwing and placing down.
 - Enemy shocks use a brief stun with Flippy's looping `cringe` animation, metal-shock sparks, and guaranteed recovery (with 30 frames of invincibility) so Flippy never freezes in `ACT_SHOCKED`.
-- The homing pie uses the Toontown Realms `tart` battle prop mesh/texture converted to a custom SM64 actor (`actors/toon_pie_geo.bin`) with a Lua behavior (`toon_pie.lua`) for homing, impact effects, Bowser damage, breakable-object breaking, and ground-pound shockwaves. The pie only spawns when Flippy's `pie-throw` animation reaches the throw pose (converted clip frame 81), not on the initial Y press.
+- The homing pie uses the Toontown Realms `tart` battle prop mesh/texture converted to a custom SM64 actor (`actors/toon_pie_geo.bin`, built at 1.25x hand scale) with a Lua behavior (`toon_pie.lua`) for homing, impact effects, Bowser damage, breakable-object breaking, and ground-pound shockwaves. The pie only spawns when Flippy's `pie-throw` animation reaches the throw pose (converted clip frame 81), not on the initial Y press. The throw uses Toontown's `AA_pie_throw_only` sound (`sound/toon_pie_throw.mp3`), and every disappearance uses Toontown's tart hit sound (`sound/toon_pie_hit.ogg`) plus the camera-facing `splat-tart` effect (`actors/toon_splat_text_geo.bin` and `actors/toon_splat_blob_geo.bin`) animated from the original splat channel scales.
 
 ## Credits
 
-- **Toontown Realms** (`ttoff`) — Toon model, textures, DNA, animations, GravityWalker physics, voice clips, and the tart pie prop model/texture
+- **Toontown Realms** (`ttoff`) — Toon model, textures, DNA, animations, GravityWalker physics, voice clips, the tart pie prop model/texture, the splat effect model/texture/animation, and the pie throw/hit sounds
 - **Character Select Coop** and **character-select-template** — character selection and palette integration
 - **SM64 Coop DX** — modding API and game
 - Toontown and its characters are the property of their respective owners. This is a non-commercial fan project.

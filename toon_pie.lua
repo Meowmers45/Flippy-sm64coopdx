@@ -75,10 +75,29 @@ local SOUND_OBJ_WHOMP_LOWPRIO = SOUND_OBJ_WHOMP_LOWPRIO or 0
 local SOUND_ENV_WATER_DRAIN = SOUND_ENV_WATER_DRAIN or 0
 
 local E_MODEL_TOON_PIE = smlua_model_util_get_id and smlua_model_util_get_id("toon_pie_geo") or nil
+local E_MODEL_TOON_SPLAT_TEXT = smlua_model_util_get_id and smlua_model_util_get_id("toon_splat_text_geo") or nil
+local E_MODEL_TOON_SPLAT_BLOB = smlua_model_util_get_id and smlua_model_util_get_id("toon_splat_blob_geo") or nil
+
+-- Toontown sound effects (loaded from this mod's sound/ folder).
+local TOON_PIE_THROW_SOUND = nil
+local TOON_PIE_HIT_SOUND = nil
+if type(audio_sample_load) == "function" then
+    TOON_PIE_THROW_SOUND = audio_sample_load("toon_pie_throw.mp3")
+    TOON_PIE_HIT_SOUND = audio_sample_load("toon_pie_hit.ogg")
+end
+
+-- Toontown "splat-tart" billboard effect: 10 frames at 24 fps, prop scale 0.3.
+local TOON_SPLAT_PROP_SCALE = 0.3
+local TOON_SPLAT_LAST_FRAME = 12 -- 13 frames at 30 fps ~= 10 frames at 24 fps
+local TOON_SPLAT_TEXT_X = { 0.9973, 1.0497, 1.1898, 1.3913, 1.6271, 1.8727, 2.1060, 2.3040, 2.4423, 2.4928 }
+local TOON_SPLAT_TEXT_Y = { 1.0000, 1.0252, 1.0922, 1.1890, 1.3042, 1.4240, 1.5369, 1.6335, 1.7017, 1.7284 }
+local TOON_SPLAT_BLOB_X = { 0.7947, 1.6114, 2.3544, 3.0178, 3.5971, 4.0845, 4.4742, 4.7616, 4.9416, 5.0057 }
+local TOON_SPLAT_BLOB_Y = { 0.7928, 1.4674, 2.0742, 2.6127, 3.0798, 3.4695, 3.7766, 3.9999, 4.1371, 4.1831 }
 
 local PIE_DATA = {}
 local pieCooldowns = {}
 local bhvToonPie = nil
+local bhvToonSplat = nil
 
 local function wrap_s16(x)
     x = x & 0xFFFF
@@ -256,9 +275,108 @@ local function try_send(o)
     end
 end
 
-local function play_sound_at(sound, _)
+local function play_audio_at(sample, x, y, z, volume)
+    if sample ~= nil and type(audio_sample_play) == "function" then
+        audio_sample_play(sample, { x = x or 0.0, y = y or 0.0, z = z or 0.0 }, volume or 1.0)
+        return true
+    end
+    return false
+end
+
+local function play_sound_at(sound, x, y, z)
     if type(play_sound) == "function" then
-        play_sound(sound, sound_pos())
+        local pos
+        if x ~= nil then
+            pos = { x = x, y = y or 0.0, z = z or 0.0 }
+        else
+            pos = sound_pos()
+        end
+        play_sound(sound, pos)
+    end
+end
+
+local function sample_splat_table(tbl, f)
+    local last = #tbl
+    if f <= 0 then return tbl[1] end
+    if f >= last - 1 then return tbl[last] end
+    local i = math.floor(f) + 1
+    local frac = f - math.floor(f)
+    return tbl[i] + (tbl[i + 1] - tbl[i]) * frac
+end
+
+local function splat_scales(is_text, frame)
+    local max_frame = #TOON_SPLAT_TEXT_X - 1
+    local f = math.max(0.0, math.min(max_frame, (frame / TOON_SPLAT_LAST_FRAME) * max_frame))
+    if is_text then
+        return TOON_SPLAT_PROP_SCALE * sample_splat_table(TOON_SPLAT_TEXT_X, f),
+               TOON_SPLAT_PROP_SCALE * sample_splat_table(TOON_SPLAT_TEXT_Y, f)
+    end
+    return TOON_SPLAT_PROP_SCALE * sample_splat_table(TOON_SPLAT_BLOB_X, f),
+           TOON_SPLAT_PROP_SCALE * sample_splat_table(TOON_SPLAT_BLOB_Y, f)
+end
+
+local function splat_is_text(obj)
+    if type(obj_has_model_extended) ~= "function" or E_MODEL_TOON_SPLAT_TEXT == nil then return false end
+    return obj_has_model_extended(obj, E_MODEL_TOON_SPLAT_TEXT) ~= 0
+end
+
+local function remove_splat(obj)
+    if type(obj_mark_for_deletion) == "function" then
+        obj_mark_for_deletion(obj)
+    else
+        obj.activeFlags = 0
+    end
+end
+
+function bhv_toon_splat_init(obj)
+    obj.oFlags = (obj.oFlags or 0) | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE
+    obj.oInteractType = 0
+    obj.oInteractionSubtype = 0
+    obj.oDrawingDistance = 4000
+    obj.oGravity = 0.0
+    obj.oFriction = 0.0
+    obj.oBounciness = 0.0
+    obj.oDragStrength = 0.0
+    obj.oBuoyancy = 0.0
+    obj.oIntangibleTimer = 0
+    obj.oTimer = 0
+    if type(obj_set_billboard) == "function" then obj_set_billboard(obj) end
+    local sx, sy = splat_scales(splat_is_text(obj), 0)
+    if type(obj_set_gfx_scale) == "function" then
+        obj_set_gfx_scale(obj, sx, sy, 1.0)
+    end
+end
+
+function bhv_toon_splat_loop(obj)
+    if not obj_alive(obj) then return end
+    if type(obj_set_billboard) == "function" then obj_set_billboard(obj) end
+    local t = obj.oTimer or 0
+    if t > TOON_SPLAT_LAST_FRAME then
+        remove_splat(obj)
+        return
+    end
+    local sx, sy = splat_scales(splat_is_text(obj), t)
+    if type(obj_set_gfx_scale) == "function" then
+        obj_set_gfx_scale(obj, sx, sy, 1.0)
+    elseif obj.header and obj.header.gfx and obj.header.gfx.scale then
+        local sc = obj.header.gfx.scale
+        sc.x, sc.y, sc.z = sx, sy, 1.0
+    end
+    -- sm64coopdx automatically increments oTimer after every behavior loop.
+end
+
+bhvToonSplat = hook_behavior(nil, OBJ_LIST_DEFAULT, true, bhv_toon_splat_init, bhv_toon_splat_loop, "bhvToonSplat")
+TOON_SPLAT_BEHAVIOR_ID = bhvToonSplat
+TOON_SPLAT_TEXT_MODEL_ID = E_MODEL_TOON_SPLAT_TEXT
+TOON_SPLAT_BLOB_MODEL_ID = E_MODEL_TOON_SPLAT_BLOB
+
+local function spawn_splat_at(x, y, z)
+    if type(spawn_non_sync_object) ~= "function" or bhvToonSplat == nil then return end
+    if E_MODEL_TOON_SPLAT_BLOB ~= nil then
+        spawn_non_sync_object(bhvToonSplat, E_MODEL_TOON_SPLAT_BLOB, x, y, z, nil)
+    end
+    if E_MODEL_TOON_SPLAT_TEXT ~= nil then
+        spawn_non_sync_object(bhvToonSplat, E_MODEL_TOON_SPLAT_TEXT, x, y, z, nil)
     end
 end
 
@@ -432,6 +550,20 @@ local function remove_pie(o)
     end
 end
 
+local function pie_disappear(o, data, ix, iy, iz)
+    if data ~= nil then
+        if data.disappeared then return end
+        data.disappeared = true
+        data.done = true
+    end
+    spawn_mist_at(ix, iy, iz)
+    spawn_splat_at(ix, iy, iz)
+    if not play_audio_at(TOON_PIE_HIT_SOUND, ix, iy, iz, 1.0) then
+        play_sound_at(SOUND_ACTION_HIT_2, ix, iy, iz)
+    end
+    remove_pie(o)
+end
+
 local function pie_impact(o, data, ix, iy, iz, directObj)
     if data ~= nil and data.done then return end
     if data ~= nil then data.done = true end
@@ -459,9 +591,10 @@ local function pie_impact(o, data, ix, iy, iz, directObj)
         end
     end
 
-    spawn_mist_at(ix, iy, iz)
-    play_sound_at(SOUND_ACTION_HIT_2)
-    remove_pie(o)
+    -- Floor hits place the splat slightly above the ground so it stays visible.
+    local effectY = iy
+    if directObj == nil then effectY = iy + 45.0 end
+    pie_disappear(o, data, ix, effectY, iz)
 end
 
 local function pie_hits(o, px, py, pz)
@@ -517,19 +650,18 @@ function bhv_toon_pie_loop(obj)
     local key = obj_pointer(obj)
     local data = PIE_DATA[key]
     if data == nil then
-        data = { ownerIndex = 0, age = 0, targetKey = nil, spin = 0, done = false }
+        data = { ownerIndex = 0, age = 0, targetKey = nil, spin = 0, done = false, disappeared = false }
         PIE_DATA[key] = data
     end
     if data.done then return end
     data.age = data.age + 1
-    if data.age > TOON_PIE_LIFETIME then
-        remove_pie(obj)
-        return
-    end
-
     local px = obj.oPosX or 0.0
     local py = obj.oPosY or 0.0
     local pz = obj.oPosZ or 0.0
+    if data.age > TOON_PIE_LIFETIME then
+        pie_disappear(obj, data, px, py, pz)
+        return
+    end
     local vx = obj.oVelX or 0.0
     local vy = obj.oVelY or 0.0
     local vz = obj.oVelZ or 0.0
@@ -596,7 +728,7 @@ function bhv_toon_pie_loop(obj)
     end
 
     if vx == 0.0 and vy == 0.0 and vz == 0.0 then
-        remove_pie(obj)
+        pie_disappear(obj, data, nx, ny, nz)
     end
 end
 
@@ -677,9 +809,12 @@ function TOON_PIE_TRY_THROW(m)
         targetKey = obj_pointer(target),
         spin = 0,
         done = false,
+        disappeared = false,
     }
     pieCooldowns[idx] = frame
-    play_sound_at(SOUND_ACTION_THROW)
+    if not play_audio_at(TOON_PIE_THROW_SOUND, sx, sy, sz, 1.0) then
+        play_sound_at(SOUND_ACTION_THROW, sx, sy, sz)
+    end
     return true
 end
 
