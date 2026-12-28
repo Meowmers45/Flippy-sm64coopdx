@@ -20,10 +20,15 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
 - Toontown dog voice clips.
 - **Character controls / mod menu options**:
   - **Jump height switch** in the mod menu: `Mario Jump Height` checkbox — off (default) uses the ported Toontown jump (24 raw/s jump force, 64.348 raw/s² gravity); on uses vanilla SM64 jump physics (jump velocity `42 + forwardVel * 0.25`, gravity `4.0` units/frame², terminal fall speed `75` units/frame).
-  - **Sprint (press L to toggle)**: pressing L turns sprint on/off; while on, running speed scales from x1.00 to x1.25 (20 -> 25 raw/s) with matching run animation playback rate.
+  - **Sprint (press L to toggle)**: pressing L turns sprint on/off; while on, running speed scales from x1.00 to x1.50 (20 -> 30 raw/s) with matching run animation playback rate.
   - **Walk (press X to toggle)**: pressing X turns slow walk on/off (Toontown's 6 raw/s walk speed with the walk animation). Turning walk on turns sprint off, and vice versa.
   - **Punch and grab**: B punches with a fast Toontown hand gesture (`right-hand-start`), hitting enemies/objects through SM64 interactions. Pressing B in front of a grabbable object grabs and holds it (walk/jump while holding, press B again to throw).
-  - **Enemy bounce**: landing on an enemy bounces Flippy upward with the engine's stomp bounce; vertical physics adopts the bounce velocity.
+  - **Enemy bounce**: landing on an enemy bounces Flippy upward with the engine's stomp bounce; vertical physics adopts the bounce velocity. Stomping an enemy also sends out a ground-pound shockwave that triggers nearby ground-pound-only objects.
+  - **Homing pies (press Y)**: pressing Y starts Flippy's Toontown `pie-throw` windup animation; when the animation reaches the actual overhand throw frame, he releases a homing pie using Toontown's `tart` prop model. The pie tracks the nearest enemy or target and:
+    - hurts normal enemies through the engine's attack interactions,
+    - damages Bowser (reduces his health, plays his hurt/defeat reactions and defeats him when health reaches zero),
+    - breaks breakable objects (breakable boxes, small breakable boxes, exclamation boxes, hidden breakable boxes, Whomp's Fortress breakable walls), and
+    - creates a ground-pound shockwave that stomps nearby ground-pound-only objects (blue coin switches, wooden posts, water-level pillars, unused poundable platforms, THI tiny island tops, Whomps, and the Whomp King).
   - **Dialog lock**: while a dialog box is on screen (or the player is frozen), Flippy stops moving, jumping, punching, grabbing, and cannot toggle walk/sprint until the dialog closes.
 
 ## Requirements
@@ -69,10 +74,11 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
 - The model's body (shorts, sleeves, arms, hands/fingers, legs and feet) is smoothly skinned at runtime in `toon_skin.lua` from the 43-joint skeleton animation; the head/eyes stay rigid to the head joint.
 - Vanilla actions such as doors, cannons, warps, cutscenes, holding/throwing objects, and damage temporarily take over and restore Toontown physics cleanly afterward.
 - Punching and grabbing use custom-driven vanilla punch actions with the Toontown `right-hand-start` gesture, so enemy/object hit detection and holding use the engine's normal interaction system while staying responsive.
+- The homing pie uses the Toontown Realms `tart` battle prop mesh/texture converted to a custom SM64 actor (`actors/toon_pie_geo.bin`) with a Lua behavior (`toon_pie.lua`) for homing, impact effects, Bowser damage, breakable-object breaking, and ground-pound shockwaves. The pie only spawns when Flippy's `pie-throw` animation reaches the throw pose (converted clip frame 81), not on the initial Y press.
 
 ## Credits
 
-- **Toontown Realms** (`ttoff`) — Toon model, textures, DNA, animations, GravityWalker physics, and voice clips
+- **Toontown Realms** (`ttoff`) — Toon model, textures, DNA, animations, GravityWalker physics, voice clips, and the tart pie prop model/texture
 - **Character Select Coop** and **character-select-template** — character selection and palette integration
 - **SM64 Coop DX** — modding API and game
 - Toontown and its characters are the property of their respective owners. This is a non-commercial fan project.

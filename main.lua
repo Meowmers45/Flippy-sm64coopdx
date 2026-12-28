@@ -1,5 +1,5 @@
 -- name: [CS] Flippy
--- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height checkbox. Press L to toggle sprint (1.25x run), press X to toggle walk.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
+-- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height checkbox. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
 
 local TEXT_MOD_NAME = get_active_mod().name
 
@@ -12,8 +12,9 @@ end
 -- Mod menu settings / controls
 if hook_mod_menu_text then
     hook_mod_menu_text("Jump Height: Toontown (enable below for Mario)")
-    hook_mod_menu_text("Sprint: press L to toggle (1.25x run speed)")
+    hook_mod_menu_text("Sprint: press L to toggle (1.50x run speed)")
     hook_mod_menu_text("Walk: press X to toggle (slow walk)")
+    hook_mod_menu_text("Homing Pie: press Y near enemies/objects to throw")
 end
 if hook_mod_menu_checkbox then
     hook_mod_menu_checkbox("Mario Jump Height", false, function(index, value)

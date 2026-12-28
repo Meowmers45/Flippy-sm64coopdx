@@ -20,6 +20,7 @@ end
 -- Controller bit assignments (fallbacks if globals are unavailable in a test harness).
 local TOON_BUTTON_X = CONT_X or 0x0040
 local TOON_BUTTON_L = CONT_L or 0x0020
+local TOON_BUTTON_Y = CONT_Y or 0x0080
 
 -- GravityWalker / OTPGlobals constants (raw Toontown units, 30 Hz update rate).
 -- CollisionHandlerGravity in Panda3D integrates exact constant-acceleration motion:
@@ -30,7 +31,7 @@ local TOON_GRAVITY_RAW = 64.348           -- GravityWalker(gravity=64.348)
 local TOON_HALF_GRAVITY_DT2_RAW = 0.5 * TOON_GRAVITY_RAW * TOON_DT * TOON_DT
 local TOON_GRAVITY_PER_FRAME_RAW = TOON_GRAVITY_RAW * TOON_DT
 local TOON_JUMP_SPEED_RAW = 24.0          -- OTPGlobals.ToonJumpForce
-local TOON_FORWARD_SPEED_RAW = 20.0       -- OTPGlobals.ToonForwardSpeed = 16.0 * 1.25
+local TOON_FORWARD_SPEED_RAW = 20.0       -- OTPGlobals.ToonForwardSpeed = 16.0 * 1.50
 local TOON_FORWARD_SLOW_SPEED_RAW = 6.0   -- OTPGlobals.ToonForwardSlowSpeed (walk button)
 local TOON_SPRINT_FACTOR = 1.50           -- Sprint button (L): run speed x1.00 -> x1.50
 local TOON_HARD_LANDING_IMPACT_RAW = -30.0 -- GravityWalker: impact < -30 -> jumpHardLand (1.0s land anim, 0.3s jump delay)
@@ -55,6 +56,8 @@ local TOON_HARD_LAND_ANIM_FRAMES = 30     -- jumpLandAnimFix(1.0)
 local TOON_PUNCH_FRAMES = 14              -- ~0.47s responsive punch action
 local TOON_PUNCH_ACTIVE_END = 9           -- frames whose MARIO_PUNCHING flag can hit next frame
 local TOON_PUNCH_ANIM_RATE = 4.5          -- speed up Toontown right-hand-start gesture for punch
+local TOON_PIE_ANIM_RATE = 4.5            -- play speed for Toontown pie-throw clip
+local TOON_PIE_RELEASE_FRAME = 81         -- converted clip frame where Flippy's arm swings forward and releases the pie
 
 local toonStates = {}
 local TOON_TRACKED_ACTIONS = {
@@ -86,6 +89,8 @@ local function toon_get_state(m)
             sprintOn = false, -- toggled with L
             prevButtons = 0, -- controller buttonDown last frame for edge detection
             punchFrame = 0, -- active custom punch frame
+            pieThrowActive = false, -- playing the pie-throw windup/throw animation
+            pieThrowReleased = false, -- pie has been released at the throw frame
         }
         toonStates[idx] = st
     end
@@ -105,6 +110,8 @@ local function toon_check_external_transition(m, st)
         st.airActive = false
         st.vyRaw = 0.0
         st.lastVelY = 0.0
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
     end
     st.lastPrevAction = prev
     st.initialized = true
@@ -182,7 +189,8 @@ local function toon_update_toggles(m, st, locked)
         end
     end
     st.prevButtons = down
-    return st.walkOn == true, st.sprintOn == true
+    local yPressed = (not locked) and ((newlyPressed & TOON_BUTTON_Y) ~= 0) or false
+    return st.walkOn == true, st.sprintOn == true, yPressed
 end
 
 local function toon_use_mario_jump()
@@ -238,6 +246,7 @@ local function toon_set_anim(m, clip, rate)
         nextFrame = total - 1
     end
     st.animFrame = nextFrame
+    return frameInt
 end
 
 -- Toon.setSpeed locomotion selection using actual movement speed (raw units/s).
@@ -294,10 +303,12 @@ local function toon_ground_action(m)
     if st.landTimer > 0 then st.landTimer = st.landTimer - 1 end
 
     local locked = toon_input_locked(m)
-    local walking, sprinting = toon_update_toggles(m, st, locked)
+    local walking, sprinting, yPressed = toon_update_toggles(m, st, locked)
 
     -- Dialog box / game freeze: stop all movement and actions, idle in place.
     if locked then
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
         if m.action ~= ACT_IDLE then
             set_mario_action(m, ACT_IDLE, 0)
         end
@@ -317,6 +328,8 @@ local function toon_ground_action(m)
     -- Toontown GravityWalker: jump when grounded and mayJump (jump delay after landings).
     if jumpHeld and st.jumpDelay <= 0 then
         st.airKind = (st.animClip == nil or st.animClip == "neutral") and 1 or 2
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
         st.landTimer = 0
         st.landClip = nil
         st.airActive = true
@@ -354,9 +367,18 @@ local function toon_ground_action(m)
         return 0
     end
 
+    -- Y: start the Toontown windup/throw gesture; the pie itself is spawned
+    -- once the animation reaches the release frame (TOON_PIE_RELEASE_FRAME).
+    if yPressed and not st.pieThrowActive then
+        st.pieThrowActive = true
+        st.pieThrowReleased = false
+    end
+
     -- Punch / grab: transition into the vanilla punch actions, which we drive with
     -- toon_punch_action so object attacks and grabbing use the engine interactions.
     if punchPressed then
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
         local movingAction = (m.action == ACT_WALKING) or (mag > 0.0)
         st.punchFrame = 0
         m.vel.y = 0.0
@@ -383,6 +405,8 @@ local function toon_ground_action(m)
     if step == GROUND_STEP_LEFT_GROUND then
         st.airKind = 0
         st.airActive = true
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
         st.vyRaw = 0.0 -- lifter current_velocity is zeroed while standing on the ground
         st.lastVelY = 0.0
         m.vel.y = 0.0
@@ -391,13 +415,31 @@ local function toon_ground_action(m)
         return 0
     end
 
-    toon_set_locomotion_anim(m, st, movedUnits)
+    if st.pieThrowActive then
+        local shown = toon_set_anim(m, "pie-throw", TOON_PIE_ANIM_RATE) or 0
+        if not st.pieThrowReleased and shown >= TOON_PIE_RELEASE_FRAME then
+            st.pieThrowReleased = true
+            if type(TOON_PIE_TRY_THROW) == "function" then
+                TOON_PIE_TRY_THROW(m)
+            end
+        end
+        local info = TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO["pie-throw"]
+        local lastFrame = info and info.frames and (info.frames - 1) or 113
+        if shown >= lastFrame then
+            st.pieThrowActive = false
+            st.pieThrowReleased = false
+        end
+    else
+        toon_set_locomotion_anim(m, st, movedUnits)
+    end
     return 0
 end
 
 local function toon_air_action(m)
     local st = toon_get_state(m)
     toon_check_external_transition(m, st)
+    st.pieThrowActive = false
+    st.pieThrowReleased = false
     if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
 
     local locked = toon_input_locked(m)
@@ -425,9 +467,16 @@ local function toon_air_action(m)
         -- Engine interaction changed vertical velocity this frame (e.g. bouncing
         -- off an enemy sets m.vel.y = 30 / 80 in bounce_off_object). Adopt it so
         -- the Toontown lifter integration continues upward with the bounce.
+        local prevVelY = st.lastVelY or 0.0
         st.vyRaw = currentVelY / TOON_RAW_PER_FRAME
-        if currentVelY > 0.0 and st.airKind == 0 then
-            st.airKind = 1
+        if currentVelY > 0.0 then
+            if st.airKind == 0 then
+                st.airKind = 1
+            end
+            -- Stomping an enemy sends out a ground-pound shockwave near Flippy.
+            if currentVelY - prevVelY > 5.0 and type(TOON_PIE_GROUND_POUND_NEARBY) == "function" then
+                TOON_PIE_GROUND_POUND_NEARBY(m.pos.x, m.pos.y, m.pos.z, 300.0)
+            end
         end
     end
 
