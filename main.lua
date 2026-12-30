@@ -273,10 +273,39 @@ local function on_character_select_load()
     -- Meowmers' Character Select page wall uses her head colour instead of
     -- the white shirt/pants tint required by her full-colour clothing textures.
     if _G.charSelect.hook_render_in_menu then
+        local TOON_PAGE_OPTIONS_OFFSET_MAX = 210
+        local toon_page_options_offset = 0
+        local toon_page_menu_offset_x = 0
+        local toon_page_menu_offset_y = 0
+        local function toon_page_button_analog(buttonDown, negInput, posInput)
+            local num = 0
+            if negInput and (buttonDown & negInput) ~= 0 then num = num - 127 end
+            if posInput and (buttonDown & posInput) ~= 0 then num = num + 127 end
+            return num
+        end
+        local function toon_update_page_menu_offsets()
+            -- Mirror Character Select's menu panning so the wall/graffiti redraw
+            -- stays aligned with its sliding background.
+            local c = _G.charSelect.controller
+            if c then
+                local analogX = toon_page_button_analog(c.buttonDown or 0, L_CBUTTONS, R_CBUTTONS)
+                local analogY = toon_page_button_analog(c.buttonDown or 0, U_CBUTTONS, D_CBUTTONS)
+                local extX = c.extStickX or 0
+                local extY = c.extStickY or 0
+                local rawX = (extX ~= 0 and extX or analogX) * 0.1
+                local rawY = (extY ~= 0 and -extY or analogY) * 0.1
+                toon_page_menu_offset_x = toon_page_menu_offset_x * 0.8 + rawX * 0.2
+                toon_page_menu_offset_y = toon_page_menu_offset_y * 0.8 + rawY * 0.2
+            end
+        end
         _G.charSelect.hook_render_in_menu(function()
+            toon_update_page_menu_offsets()
+            local optionsOpen = _G.charSelect.is_options_open and _G.charSelect.is_options_open()
+            local optionsTarget = optionsOpen and TOON_PAGE_OPTIONS_OFFSET_MAX or 0
+            toon_page_options_offset = toon_page_options_offset * 0.9 + optionsTarget * 0.1
+            if optionsOpen then return end
             local charNum = _G.charSelect.character_get_current_number and _G.charSelect.character_get_current_number()
             if charNum == nil then return end
-            if _G.charSelect.is_options_open and _G.charSelect.is_options_open() then return end
             local alt = _G.charSelect.character_get_current_costume and _G.charSelect.character_get_current_costume() or nil
             local charTable = _G.charSelect.character_get_current_table and _G.charSelect.character_get_current_table(charNum, alt)
             local model = charTable and charTable.model
@@ -296,10 +325,21 @@ local function on_character_select_load()
             local height = 240
             local widthScale = math.max(width, 320) / 320
             local wallScale = 0.4 * widthScale
-            local wallMiddle = width * 0.35
-            local x = wallMiddle - TEX_WALL_LEFT.width * wallScale * 0.5
-            local y = height * 0.42 - TEX_WALL_LEFT.height * wallScale * 0.5
-            djui_hud_set_scissor(0, 0, width * 0.7, height)
+            local wallMiddle = width * (0.35 - ((toon_page_options_offset - TOON_PAGE_OPTIONS_OFFSET_MAX * 0.5) / TOON_PAGE_OPTIONS_OFFSET_MAX) * 0.3)
+            local x = wallMiddle - TEX_WALL_LEFT.width * wallScale * 0.5 - toon_page_menu_offset_x
+            local y = height * 0.42 - TEX_WALL_LEFT.height * wallScale * 0.5 - toon_page_menu_offset_y
+            -- Character Select wraps djui_hud_set_scissor on engine versions < 43
+            -- to compensate for widescreen N64 coordinates. Use the same
+            -- conversion here, otherwise the right-side 3D preview is clipped
+            -- on widescreen displays.
+            local scissorRight = width * 0.7
+            if VERSION_NUMBER ~= nil and VERSION_NUMBER < 43 then
+                local n64ScreenWidth = djui_hud_get_screen_width()
+                if n64ScreenWidth and n64ScreenWidth > 0 then
+                    scissorRight = scissorRight * (320 / n64ScreenWidth)
+                end
+            end
+            djui_hud_set_scissor(0, 0, scissorRight, height)
             djui_hud_set_color(color.r, color.g, color.b, 255)
             djui_hud_render_texture(TEX_WALL_LEFT, x, y, wallScale, wallScale)
             djui_hud_render_texture(TEX_WALL_RIGHT, x, y, wallScale, wallScale)
@@ -316,8 +356,8 @@ local function on_character_select_load()
                 local gh = 120 / graffiti.width
                 djui_hud_set_color(255, 255, 255, 150)
                 djui_hud_render_texture(graffiti,
-                    wallMiddle - graffiti.width * 0.5 * gw,
-                    height * 0.5 - graffiti.height * 0.5 * gh,
+                    wallMiddle - graffiti.width * 0.5 * gw - toon_page_menu_offset_x,
+                    height * 0.5 - graffiti.height * 0.5 * gh - toon_page_menu_offset_y,
                     gw, gh)
             end
             djui_hud_set_color(255, 255, 255, 255)
