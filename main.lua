@@ -1,5 +1,5 @@
 -- name: [CS] Flippy
--- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height checkbox. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
+-- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nAlso includes eight playable Toontown NPCs with their real Toontown DNA: Moe Zart, Barnacle Bessie, Clerk Clara, Julius Wheezer, Professor Pete, Lil Oldman, Sticky Lou and Meowmers.\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height checkbox. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
 
 local TEXT_MOD_NAME = get_active_mod().name
 
@@ -25,6 +25,26 @@ end
 --- Load Models ---
 -- Located in "actors/toon_geo.bin"
 local E_MODEL_TOON = smlua_model_util_get_id("toon_geo")
+
+-- NPC Toons: each uses its own Toontown NPC DNA (NPCToons.py): species head,
+-- torso/leg rig (shorts or skirt, small/medium/large), clothing textures, fur and
+-- colour indices, with the same Flippy moveset/animation code.
+-- Fields: SKIN = armColor, HAIR = headColor, SHOES = legColor,
+-- SHIRT = shirt colour, CAP = sleeve colour, PANTS = bottom colour.
+local TOON_NPCS = {
+    { key = "moe_zart", name = "Moe Zart", skin = "3ebd83", shirt = "ee4448", cap = "ee4448", pants = "dc686b", hair = "3ebd83", shoes = "3ebd83" },
+    { key = "barnacle_bessie", name = "Barnacle Bessie", skin = "8cd253", shirt = "8b48bf", cap = "8b48bf", pants = "b979db", hair = "8cd253", shoes = "8cd253" },
+    { key = "clerk_clara", name = "Clerk Clara", skin = "ee4448", shirt = "318fc5", cap = "318fc5", pants = "ffffff", hair = "ee4448", shoes = "ee4448" },
+    { key = "julius_wheezer", name = "Julius Wheezer", skin = "318fc5", shirt = "dc686b", cap = "dc686b", pants = "a35b45", hair = "318fc5", shoes = "318fc5" },
+    { key = "professor_pete", name = "Professor Pete", skin = "318fc5", shirt = "fee552", cap = "fee552", pants = "feb182", hair = "318fc5", shoes = "318fc5" },
+    { key = "lil_oldman", name = "Lil Oldman", skin = "7661d2", shirt = "8cd253", cap = "8cd253", pants = "318fc5", hair = "7661d2", shoes = "7661d2" },
+    { key = "sticky_lou", name = "Sticky Lou", skin = "b53c70", shirt = "59d1f3", cap = "59d1f3", pants = "91732a", hair = "b53c70", shoes = "b53c70" },
+    { key = "meowmers", name = "Meowmers", skin = "4ef767", shirt = "ee4448", cap = "ee4448", pants = "ee4448", hair = "ffffff", shoes = "4c4c59" },
+}
+local E_MODEL_TOON_NPC = {}
+for _, npc in ipairs(TOON_NPCS) do
+    E_MODEL_TOON_NPC[npc.name] = smlua_model_util_get_id("toon_" .. npc.key .. "_geo")
+end
 
 --- Load Textures ---
 -- Located in "textures/toon_icon.tex"
@@ -168,6 +188,34 @@ local function on_character_select_load()
     _G.charSelect.character_add_palette_preset(E_MODEL_TOON, PALETTE_TOON_SUNSET, "Sunset")
     _G.charSelect.character_add_palette_preset(E_MODEL_TOON, PALETTE_TOON_BUBBLEGUM, "Bubblegum")
     _G.charSelect.character_add_palette_preset(E_MODEL_TOON, PALETTE_TOON_MIDNIGHT, "Midnight")
+
+    -- NPC Toons: same moveset, voice and animation code as Flippy, each built
+    -- from its own Toontown DNA model/rig and palette.
+    for _, npc in ipairs(TOON_NPCS) do
+        local model = E_MODEL_TOON_NPC[npc.name]
+        local charNum = _G.charSelect.character_add(
+            npc.name,
+            "A playable " .. npc.name .. " from Toontown Realms.\nBuilt from this NPC's real Toontown DNA (species, body/leg size, shorts or skirt, clothing textures and colours).\nSame moveset as Flippy.",
+            "Toontown Realms / NPC DNA",
+            npc.skin,
+            model,
+            CT_MARIO,
+            TEX_TOON_LIFE_ICON,
+            1
+        )
+        if _G.charSelect.character_add_animations and TOON_BUILD_ANIM_TABLE then
+            _G.charSelect.character_add_animations(model, TOON_BUILD_ANIM_TABLE(npc.key))
+        end
+        _G.charSelect.character_add_voice(model, VOICETABLE_TOON)
+        _G.charSelect.character_add_palette_preset(model, {
+            [PANTS] = npc.pants, [SHIRT] = npc.shirt, [GLOVES] = "ffffff",
+            [SHOES] = npc.shoes, [HAIR] = npc.hair, [SKIN] = npc.skin,
+            [CAP] = npc.cap, [EMBLEM] = "d0aa82",
+        }, npc.name)
+        if _G.charSelect.character_set_category and charNum ~= nil then
+            _G.charSelect.character_set_category(charNum, TEXT_MOD_NAME)
+        end
+    end
 
     -- Gives the character a category in the menu
     _G.charSelect.character_set_category(TOON_CHAR, TEXT_MOD_NAME)

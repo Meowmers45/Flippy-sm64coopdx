@@ -32,6 +32,23 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
     - On every disappearance (impact or mid-air expiry), plays Toontown's tart hit sound, spawns the mist puff, and displays Toontown's animated `splat-tart` splat model (text + splatter), which always billboard-faces the camera and repeats on every pie — never only once per level.
   - **Dialog lock**: while a dialog box is on screen (or the player is frozen), Flippy stops moving, jumping, punching, grabbing, and cannot toggle walk/sprint until the dialog closes.
 
+## Playable Toontown NPCs
+
+The mod also adds these eight Toontown Realms NPCs as separate playable characters. Every character is built from that NPC's actual Toontown DNA record (`npctoons.json` / `ToonDNA.py`) — species head, body/leg size, body scale, shorts or skirt torso, clothing textures and colours, and its own converted animation set built from the matching Toontown rig BAMs. All eight share Flippy's moveset, controls, pies, physics and Character Select palette customization. Species heads use only the neutral muzzle geometry (`muzzle-*-neutral`), matching Toontown's default face instead of stacking the extra expression muzzles.
+
+| Character | DNA head | Build / outfit | Arm/fur | Head/fur | Legs/feet | Shirt / sleeves | Bottom |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Moe Zart | Dog `dss` | Shorts, small torso + medium legs | `3ebd83` | `3ebd83` | `3ebd83` | `ee4448` | `dc686b` (`desat_shorts_2`) |
+| Barnacle Bessie | Duck `fsl` | Skirt, long torso + long legs | `8cd253` | `8cd253` | `8cd253` | `8b48bf` | `b979db` (`tt_t_chr_avt_skirt_winter3`) |
+| Clerk Clara | Rabbit `rll` | Skirt, medium torso + long legs | `ee4448` | `ee4448` | `ee4448` | `318fc5` | `ffffff` (`tt_t_chr_avt_skirt_winter1`) |
+| Julius Wheezer | Mouse `mls` | Shorts, medium torso + medium legs | `318fc5` | `318fc5` | `318fc5` | `dc686b` | `a35b45` (`desat_shorts_1`) |
+| Professor Pete | Cat `cll` | Shorts, medium torso + long legs | `318fc5` | `318fc5` | `318fc5` | `fee552` | `feb182` (`desat_shorts_2`) |
+| Lil Oldman | Rabbit `rll` | Shorts, large torso + medium legs | `7661d2` | `7661d2` | `7661d2` | `8cd253` | `318fc5` (`desat_shorts_2`) |
+| Sticky Lou | Mouse `mls` | Shorts, large torso + small legs | `b53c70` | `b53c70` | `b53c70` | `59d1f3` | `91732a` (`desat_shorts_1`) |
+| Meowmers | Cat `css` | Skirt, medium torso + medium legs | `4ef767` | `ffffff` | `4c4c59` | `ee4448` | `ee4448` (`4thJulySkirt1`) |
+
+Clothing textures also come from each NPC's DNA (`shirt_1` / `desat_shirt_*`, `tt_t_chr_avt_shirtSleeve_toonTask1`, skirts and shorts above). Moe keeps Flippy-style black dog ears; the other species' ears are tinted with their head colour. Meowmers uses its real source clothing (`shirt_1.png`, `tt_t_chr_avt_shirtSleeve_toonTask1.png`, `4thJulySkirt1.png`) and colours (white head, green arms, dark legs, red outfit) rather than default white clothing.
+
 ## Requirements
 
 - [SM64 Coop DX](https://github.com/coop-deluxe/sm64coopdx)

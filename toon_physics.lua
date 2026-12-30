@@ -4,6 +4,34 @@
 
 local E_MODEL_TOON = smlua_model_util_get_id("toon_geo")
 
+-- Every Toon model (Flippy + the eight DNA NPCs) gets the same physics and moveset.
+local TOON_NPC_KEYS = { "moe_zart", "barnacle_bessie", "clerk_clara", "julius_wheezer", "professor_pete", "lil_oldman", "sticky_lou", "meowmers" }
+local TOON_MODEL_IDS = { [E_MODEL_TOON] = true }
+local TOON_MODEL_RIG = {}
+for _, key in ipairs(TOON_NPC_KEYS) do
+    local id = smlua_model_util_get_id("toon_" .. key .. "_geo")
+    TOON_MODEL_IDS[id] = true
+    TOON_MODEL_RIG[id] = key
+end
+
+-- Returns the converted animation info table for a player's model/rig.
+-- Flippy uses the original global table; each NPC has its own rig/scale clips.
+local function toon_anim_info_for_model(m, clip)
+    if m and clip then
+        local p = _G.charSelect and _G.charSelect.gCSPlayers and _G.charSelect.gCSPlayers[m.playerIndex]
+        local rig = p and TOON_MODEL_RIG[p.modelId]
+        local tbl = rig and TOON_NPC_ANIM_INFO_BY_RIG and TOON_NPC_ANIM_INFO_BY_RIG[rig]
+        if tbl then return tbl[clip] end
+    end
+    return TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO[clip]
+end
+local function toon_anim_table_for_rig(rig)
+    if rig and TOON_NPC_ANIM_INFO_BY_RIG and TOON_NPC_ANIM_INFO_BY_RIG[rig] then
+        return TOON_NPC_ANIM_INFO_BY_RIG[rig]
+    end
+    return TOON_REALMS_ANIM_INFO
+end
+
 -- Toontown raw character units -> SM64 world units:
 --   raw * 34.85725812 (same model scale baked into toon_geo.bin / 0.25 root scale)
 -- Toontown logic runs at 30 Hz in this port (SM64 area updates are 30 Hz).
@@ -122,7 +150,7 @@ end
 local function toon_is_toon_character(m)
     if not _G.charSelect or not _G.charSelect.gCSPlayers then return false end
     local p = _G.charSelect.gCSPlayers[m.playerIndex]
-    if not p or p.modelId ~= E_MODEL_TOON then return false end
+    if not p or not TOON_MODEL_IDS[p.modelId] then return false end
     return true
 end
 
@@ -213,7 +241,7 @@ end
 -- Applies one of our converted Toontown clips to marioObj and advances its own
 -- sub-frame clock (Toontown clip timing is preserved at 30 Hz).
 local function toon_set_anim(m, clip, rate)
-    local info = TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO[clip]
+    local info = toon_anim_info_for_model(m, clip)
     if not info then return end
     local st = toon_get_state(m)
     if st.animClip ~= clip then
@@ -431,7 +459,7 @@ local function toon_ground_action(m)
                 TOON_PIE_TRY_THROW(m)
             end
         end
-        local info = TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO["pie-throw"]
+        local info = toon_anim_info_for_model(m, "pie-throw")
         local lastFrame = info and info.frames and (info.frames - 1) or 113
         if shown >= lastFrame then
             st.pieThrowActive = false
@@ -766,11 +794,12 @@ if ACT_WATER_SHOCKED ~= nil then
 end
 
 --- Character Select animation table (all clips are converted Toontown BAM animations from toon_anims.lua) ---
-function TOON_BUILD_ANIM_TABLE()
+function TOON_BUILD_ANIM_TABLE(rig_key)
     local animTable = {}
+    local infoTable = toon_anim_table_for_rig(rig_key)
     local function mapAnim(charAnimID, clip)
         if charAnimID == nil then return end
-        local info = TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO[clip]
+        local info = infoTable and infoTable[clip]
         if info then
             animTable[charAnimID] = info.name
         end
@@ -1097,7 +1126,7 @@ function TOON_BUILD_ANIM_TABLE()
     setmetatable(animTable, {
         __index = function(_, key)
             if type(key) == "number" and key >= 0 and key < CHAR_ANIM_MAX then
-                local info = TOON_REALMS_ANIM_INFO and TOON_REALMS_ANIM_INFO["neutral"]
+                local info = infoTable and infoTable["neutral"]
                 return info and info.name or nil
             end
             return nil
