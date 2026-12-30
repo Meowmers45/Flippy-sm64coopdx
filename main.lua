@@ -40,6 +40,9 @@ local E_MODEL_TOON = smlua_model_util_get_id("toon_geo")
 -- colour indices, with the same Flippy moveset/animation code.
 -- Fields: SKIN = armColor, HAIR = headColor, SHOES = legColor,
 -- SHIRT = shirt colour, CAP = sleeve colour, PANTS = bottom colour.
+-- Optional pageColor overrides the Character Select UI/page colour (defaults to
+-- hair/head colour); Meowmers' white clothing tint would otherwise make her
+-- Character Select page white, so she uses her yellow head colour instead.
 local TOON_NPCS = {
     { key = "moe_zart", name = "Moe Zart", species = "dog", skin = "3ebd83", shirt = "ee4448", cap = "ee4448", pants = "dc686b", hair = "3ebd83", shoes = "3ebd83" },
     { key = "barnacle_bessie", name = "Barnacle Bessie", species = "duck", skin = "8cd253", shirt = "8b48bf", cap = "8b48bf", pants = "b979db", hair = "8cd253", shoes = "8cd253" },
@@ -48,11 +51,29 @@ local TOON_NPCS = {
     { key = "professor_pete", name = "Professor Pete", species = "cat", skin = "318fc5", shirt = "fee552", cap = "fee552", pants = "feb182", hair = "318fc5", shoes = "318fc5" },
     { key = "lil_oldman", name = "Lil Oldman", species = "rabbit", skin = "7661d2", shirt = "8cd253", cap = "8cd253", pants = "318fc5", hair = "7661d2", shoes = "7661d2" },
     { key = "sticky_lou", name = "Sticky Lou", species = "mouse", skin = "b53c70", shirt = "59d1f3", cap = "59d1f3", pants = "91732a", hair = "b53c70", shoes = "b53c70" },
-    { key = "meowmers", name = "Meowmers", species = "cat", skin = "4c4c59", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "ffcb30", shoes = "ffffff" },
+    { key = "meowmers", name = "Meowmers", species = "cat", skin = "4c4c59", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "ffcb30", shoes = "ffffff", pageColor = "ffcb30" },
 }
 local E_MODEL_TOON_NPC = {}
 for _, npc in ipairs(TOON_NPCS) do
     E_MODEL_TOON_NPC[npc.name] = smlua_model_util_get_id("toon_" .. npc.key .. "_geo")
+end
+
+local function toon_parse_hex_color(hex)
+    return {
+        r = tonumber(hex:sub(1, 2), 16) or 255,
+        g = tonumber(hex:sub(3, 4), 16) or 255,
+        b = tonumber(hex:sub(5, 6), 16) or 255,
+    }
+end
+-- Character Select background wall is tinted from the character's palette
+-- shirt/pants colours. Meowmers' clothing textures are full-colour with a white
+-- tint (so they stay original), which made her page wall white; override the
+-- page wall with her head colour while selected.
+local TOON_PAGE_WALL_COLORS = {}
+for _, npc in ipairs(TOON_NPCS) do
+    if npc.pageColor then
+        TOON_PAGE_WALL_COLORS[E_MODEL_TOON_NPC[npc.name]] = toon_parse_hex_color(npc.pageColor)
+    end
 end
 
 --- Load Textures ---
@@ -229,7 +250,7 @@ local function on_character_select_load()
             npc.name,
             "A playable " .. npc.name .. " from Toontown Realms.\nBuilt from this NPC's real Toontown DNA (species, body/leg size, shorts or skirt, clothing textures and colours).\nSame moveset as Flippy.",
             "Toontown Realms / NPC DNA",
-            npc.skin,
+            npc.pageColor or npc.hair or npc.skin,
             model,
             CT_MARIO,
             TEX_TOON_NPC_LIFE_ICON[npc.key],
@@ -247,6 +268,60 @@ local function on_character_select_load()
         if _G.charSelect.character_set_category and charNum ~= nil then
             _G.charSelect.character_set_category(charNum, TEXT_MOD_NAME)
         end
+    end
+
+    -- Meowmers' Character Select page wall uses her head colour instead of
+    -- the white shirt/pants tint required by her full-colour clothing textures.
+    if _G.charSelect.hook_render_in_menu then
+        _G.charSelect.hook_render_in_menu(function()
+            local charNum = _G.charSelect.character_get_current_number and _G.charSelect.character_get_current_number()
+            if charNum == nil then return end
+            if _G.charSelect.is_options_open and _G.charSelect.is_options_open() then return end
+            local alt = _G.charSelect.character_get_current_costume and _G.charSelect.character_get_current_costume() or nil
+            local charTable = _G.charSelect.character_get_current_table and _G.charSelect.character_get_current_table(charNum, alt)
+            local model = charTable and charTable.model
+            local color = model and TOON_PAGE_WALL_COLORS[model]
+            if not color then return end
+
+            local TEX_WALL_LEFT = get_texture_info("char_select_wall_left")
+            local TEX_WALL_RIGHT = get_texture_info("char_select_wall_right")
+            if not TEX_WALL_LEFT or not TEX_WALL_RIGHT then return end
+
+            -- Mirror Character Select's widescreen N64 layout calculation.
+            djui_hud_set_resolution(RESOLUTION_DJUI)
+            local djuiWidth = djui_hud_get_screen_width()
+            local djuiHeight = djui_hud_get_screen_height()
+            djui_hud_set_resolution(RESOLUTION_N64)
+            local width = math.max(djuiWidth * (240 / djuiHeight), 320)
+            local height = 240
+            local widthScale = math.max(width, 320) / 320
+            local wallScale = 0.4 * widthScale
+            local wallMiddle = width * 0.35
+            local x = wallMiddle - TEX_WALL_LEFT.width * wallScale * 0.5
+            local y = height * 0.42 - TEX_WALL_LEFT.height * wallScale * 0.5
+            djui_hud_set_scissor(0, 0, width * 0.7, height)
+            djui_hud_set_color(color.r, color.g, color.b, 255)
+            djui_hud_render_texture(TEX_WALL_LEFT, x, y, wallScale, wallScale)
+            djui_hud_render_texture(TEX_WALL_RIGHT, x, y, wallScale, wallScale)
+
+            local graffiti = nil
+            if _G.charSelect.character_get_graffiti then
+                graffiti = _G.charSelect.character_get_graffiti(charNum)
+            end
+            if not graffiti then
+                graffiti = get_texture_info("char_select_graffiti_default")
+            end
+            if graffiti and graffiti.width and graffiti.width > 0 then
+                local gw = 120 / graffiti.width
+                local gh = 120 / graffiti.width
+                djui_hud_set_color(255, 255, 255, 150)
+                djui_hud_render_texture(graffiti,
+                    wallMiddle - graffiti.width * 0.5 * gw,
+                    height * 0.5 - graffiti.height * 0.5 * gh,
+                    gw, gh)
+            end
+            djui_hud_set_color(255, 255, 255, 255)
+        end, true)
     end
 
     -- Gives the character a category in the menu

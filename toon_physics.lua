@@ -117,6 +117,9 @@ toon_add_swim_action(ACT_FLUTTER_KICK)
 toon_add_swim_action(ACT_HOLD_BREASTSTROKE)
 toon_add_swim_action(ACT_HOLD_SWIMMING_END)
 toon_add_swim_action(ACT_HOLD_FLUTTER_KICK)
+-- Being shot out of a cannon (and the Wing Cap flight entered directly from
+-- the cannon shot) uses the same Toontown swim animation/tilt as underwater.
+toon_add_swim_action(ACT_SHOT_FROM_CANNON)
 
 -- GravityWalker / OTPGlobals constants (raw Toontown units, 30 Hz update rate).
 -- CollisionHandlerGravity in Panda3D integrates exact constant-acceleration motion:
@@ -139,6 +142,7 @@ local TOON_RUN_CUTOFF = 8.0               -- OTPGlobals.RunCutOff
 
 -- Vanilla SM64 jump/gravity values used when "Mario Jump Height" is enabled.
 local TOON_MARIO_JUMP_BASE = 42.0             -- ACT_JUMP: vel[1] = 42 + forwardVel * 0.25
+local TOON_MARIO_DOUBLE_JUMP_BASE = 52.0      -- ACT_DOUBLE_JUMP: vel[1] = 52 + forwardVel * 0.25
 local TOON_MARIO_JUMP_FWD_MULT = 0.25
 local TOON_MARIO_GRAVITY_PER_FRAME = 4.0      -- SM64 gravity, units / frame^2
 local TOON_MARIO_MAX_FALL_SPEED = 75.0        -- SM64 terminal fall speed, units / frame
@@ -180,6 +184,7 @@ local function toon_get_state(m)
             landClip = nil,
             airKind = 0, -- 0 = walked off/fell, 1 = idle jump, 2 = running jump
             airActive = false,
+            airJumpsUsed = 0, -- double jump used this airtime (resets on ground)
             vyRaw = 0.0, -- Toontown vertical velocity in raw units/second
             lastVelY = 0.0, -- last vertical displacement written to m.vel.y (detect external bounces)
             walkOn = false, -- toggled with X
@@ -207,6 +212,7 @@ local function toon_check_external_transition(m, st)
         st.landClip = nil
         st.airKind = 0
         st.airActive = false
+        st.airJumpsUsed = 0
         st.vyRaw = 0.0
         st.lastVelY = 0.0
         st.pieThrowActive = false
@@ -405,6 +411,7 @@ end
 local function toon_ground_action(m)
     local st = toon_get_state(m)
     toon_check_external_transition(m, st)
+    st.airJumpsUsed = 0
     if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
     if st.landTimer > 0 then st.landTimer = st.landTimer - 1 end
 
@@ -439,6 +446,7 @@ local function toon_ground_action(m)
         st.landTimer = 0
         st.landClip = nil
         st.airActive = true
+        st.airJumpsUsed = 0
         local marioJump = toon_use_mario_jump()
         set_mario_action(m, ACT_JUMP, 0)
         -- set_mario_action(ACT_JUMP) installs Mario's jump; replace horizontal/vertical
@@ -511,6 +519,7 @@ local function toon_ground_action(m)
     if step == GROUND_STEP_LEFT_GROUND then
         st.airKind = 0
         st.airActive = true
+        st.airJumpsUsed = 0
         st.pieThrowActive = false
         st.pieThrowReleased = false
         st.vyRaw = 0.0 -- lifter current_velocity is zeroed while standing on the ground
@@ -586,7 +595,24 @@ local function toon_air_action(m)
         end
     end
 
-    toon_apply_horizontal(m, mag, yaw, walking, sprinting)
+    local speedUnits = toon_apply_horizontal(m, mag, yaw, walking, sprinting)
+
+    -- Double jump: a fresh jump-button press in mid-air gives one extra jump
+    -- per airtime. It matches the current jump mode (Mario double jump speed
+    -- or the ported Toontown jump force) and transitions back to ACT_JUMP.
+    if not locked and ((m.input & INPUT_A_PRESSED) ~= 0) and (st.airJumpsUsed or 0) < 1 then
+        st.airJumpsUsed = (st.airJumpsUsed or 0) + 1
+        st.airActive = true
+        if st.airKind == 0 then st.airKind = 1 end
+        if marioJump then
+            local jumpUnitsFrame = TOON_MARIO_DOUBLE_JUMP_BASE + speedUnits * TOON_MARIO_JUMP_FWD_MULT
+            st.vyRaw = jumpUnitsFrame / TOON_RAW_PER_FRAME
+        else
+            st.vyRaw = TOON_JUMP_SPEED_RAW
+        end
+        set_mario_action(m, ACT_JUMP, 0)
+        play_character_sound(m, CHAR_SOUND_HOOHOO)
+    end
 
     local prevX, prevZ = m.pos.x, m.pos.z
 
@@ -613,6 +639,7 @@ local function toon_air_action(m)
         local impactRaw = nextVyRaw
         st.vyRaw = 0.0
         st.airActive = false
+        st.airJumpsUsed = 0
         st.lastVelY = 0.0
         local isHard, isSoft
         if marioJump then
@@ -651,6 +678,7 @@ local function toon_air_action(m)
     elseif step == AIR_STEP_HIT_LAVA_WALL then
         st.vyRaw = 0.0
         st.airActive = false
+        st.airJumpsUsed = 0
         st.lastVelY = 0.0
         m.vel.x = 0.0
         m.vel.y = 0.0
@@ -695,6 +723,7 @@ local function toon_shock_action(m, inWater)
         st.landClip = nil
         st.airKind = 0
         st.airActive = false
+        st.airJumpsUsed = 0
         st.vyRaw = 0.0
         st.lastVelY = 0.0
         st.punchFrame = 0
@@ -870,9 +899,12 @@ local function toon_on_mario_update(m)
     local st = toon_get_state(m)
     local gfx = m.marioObj and m.marioObj.header and m.marioObj.header.gfx
     local swimInfo = toon_anim_info_for_model(m, "swim")
-    if TOON_SWIM_ACTIONS[m.action or 0] and swimInfo ~= nil then
-        -- Underwater: loop the converted Toontown swim clip and tilt the
-        -- rendered toon like Toon.enterSwim().
+    local action = m.action or 0
+    local playSwim = TOON_SWIM_ACTIONS[action] == true
+        or (action == ACT_FLYING and (m.actionArg or 0) == 0) -- Wing Cap flight entered from a cannon shot
+    if playSwim and swimInfo ~= nil then
+        -- Underwater / cannon flight: loop the converted Toontown swim clip
+        -- and tilt the rendered toon like Toon.enterSwim().
         toon_set_anim(m, "swim", 1.0)
         if gfx and gfx.angle then
             gfx.angle.x = TOON_SWIM_PITCH_ANGLE
