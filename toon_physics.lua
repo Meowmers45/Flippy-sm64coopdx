@@ -1288,11 +1288,13 @@ function TOON_BUILD_ANIM_TABLE(rig_key)
     -- 172..175
     mapAnim(CHAR_ANIM_FLUTTERKICK, "swim")
     mapAnim(CHAR_ANIM_WATER_ACTION_END, "swim")
-    mapAnim(CHAR_ANIM_WATER_PICK_UP_OBJ, "press-button")
-    mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART2, "right-hand")
+    -- Underwater punch/grab states wait on is_anim_at_end(); use short
+    -- non-looping clips so the grab action cannot loop forever underwater.
+    mapAnim(CHAR_ANIM_WATER_PICK_UP_OBJ, "leap_zstart")
+    mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART2, "leap_zstart")
 
     -- 176..179
-    mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART1, "right-hand-start")
+    mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART1, "leap_zstart")
     mapAnim(CHAR_ANIM_WATER_THROW_OBJ, "leap_zstart")
     mapAnim(CHAR_ANIM_WATER_IDLE, "swim")
     mapAnim(CHAR_ANIM_WATER_STAR_DANCE, "victory-dance")
