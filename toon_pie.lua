@@ -8,9 +8,12 @@
 local TWO_PI = math.pi * 2.0
 local TOON_PIE_BUTTON_Y = CONT_Y or 0x0080
 
-local TOON_PIE_LAUNCH_SPEED = 14.0       -- units/frame at release
-local TOON_PIE_MAX_SPEED = 20.0          -- units/frame while homing
-local TOON_PIE_STEER = 2.4               -- velocity steering acceleration per frame
+local TOON_PIE_LAUNCH_SPEED = 22.0       -- forward units/frame at release (1.57x faster than the old 14)
+local TOON_PIE_LAUNCH_UP_SPEED = 11.0    -- upward units/frame at release (diagonal upward arch)
+local TOON_PIE_MAX_SPEED = 32.0          -- units/frame while homing
+local TOON_PIE_STEER = 3.2               -- velocity steering acceleration per frame
+local TOON_PIE_GRAVITY = 0.42            -- downward acceleration per frame with no target nearby
+local TOON_PIE_MAX_FALL_SPEED = 10.0     -- slow terminal fall speed with no target nearby
 local TOON_PIE_LIFETIME = 110            -- frames before expiring mid-air
 local TOON_PIE_HIT_RADIUS = 28.0         -- pie collision radius
 local TOON_PIE_HOMING_RANGE = 650.0      -- "nearby" enemy detection range
@@ -693,7 +696,11 @@ function bhv_toon_pie_loop(obj)
             end
         end
     else
-        -- If no target is present, fly straight without gravity.
+        -- No target nearby: keep arcing forward while slowly falling to the ground.
+        vy = vy - TOON_PIE_GRAVITY
+        if vy < -TOON_PIE_MAX_FALL_SPEED then
+            vy = -TOON_PIE_MAX_FALL_SPEED
+        end
     end
 
     local nx = px + vx
@@ -711,15 +718,23 @@ function bhv_toon_pie_loop(obj)
     obj.oFaceAngleRoll = data.spin
     obj.oFaceAnglePitch = 0
 
-    -- Direct object hit check
-    local hitObj = find_impact_object(obj, objs, nx, ny, nz)
+    -- While homing onto a target, ignore every collision except that target
+    -- (including floor and other objects). Once no target is available, normal
+    -- object/floor collisions resume.
+    local hitObj = nil
+    if target ~= nil then
+        if pie_hits(target, nx, ny, nz) then hitObj = target end
+    else
+        hitObj = find_impact_object(obj, objs, nx, ny, nz)
+    end
     if hitObj ~= nil then
         pie_impact(obj, data, nx, ny, nz, hitObj)
         return
     end
 
-    -- Floor impact: triggers the nearby ground-pound/breakable shockwave
-    if type(find_floor_height) == "function" then
+    -- Floor impact: triggers the nearby ground-pound/breakable shockwave.
+    -- Ignored while the pie is homing onto a target.
+    if target == nil and type(find_floor_height) == "function" then
         local floorH = find_floor_height(nx, ny, nz)
         if floorH ~= nil and floorH > -10000 and ny <= floorH + 8.0 and ny >= floorH - 100.0 then
             pie_impact(obj, data, nx, floorH, nz, nil)
@@ -776,17 +791,10 @@ function TOON_PIE_TRY_THROW(m)
 
     local objs = collect_objects()
     local target = pick_target(objs, nil, sx, sy, sz, TOON_PIE_HOMING_RANGE)
-    local vx, vy, vz = fx * TOON_PIE_LAUNCH_SPEED, 0.0, fz * TOON_PIE_LAUNCH_SPEED
-    if target ~= nil then
-        local tx, ty, tz = object_center(target)
-        local dx, dy, dz = tx - sx, ty - sy, tz - sz
-        local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-        if d > 0.001 then
-            vx = dx / d * TOON_PIE_LAUNCH_SPEED
-            vy = dy / d * TOON_PIE_LAUNCH_SPEED
-            vz = dz / d * TOON_PIE_LAUNCH_SPEED
-        end
-    end
+    -- Always launch diagonally forward and upward. If a target is in range,
+    -- flight steering homes in on it; otherwise the pie follows this arc and
+    -- slowly falls to the ground.
+    local vx, vy, vz = fx * TOON_PIE_LAUNCH_SPEED, TOON_PIE_LAUNCH_UP_SPEED, fz * TOON_PIE_LAUNCH_SPEED
 
     if E_MODEL_TOON_PIE == nil or bhvToonPie == nil then return false end
 

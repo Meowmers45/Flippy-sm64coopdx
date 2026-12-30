@@ -8,7 +8,7 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
 
 - Playable Flippy model with a 43-joint skeleton and runtime Lua smooth vertex skinning, based on the Toontown Realms Toon rig (fingers, sleeves, shorts, legs and feet deform like the original Panda3D model).
 - Character Select Coop integration with palette presets (Flippy default, Mint, Sunset, Bubblegum, Midnight) and full color customization.
-- **35 converted Toontown animations** — neutral, walk, run, jumps, leaps, landings, wave, duck, victory dance, and more — converted directly from Toontown Realms animation data to SM64 bone-translation animation data (no Mario or template animation data).
+- **36 converted Toontown animations** — neutral, walk, run, jumps, leaps, landings, wave, duck, victory dance, swimming, and more — converted directly from Toontown Realms animation data to SM64 bone-translation animation data (no Mario or template animation data).
 - **Ported Toontown `GravityWalker` physics**:
   - Toontown forward/reverse speeds (20 / 10 raw units per second)
   - Toontown jump speed and gravity (24 raw/s jump, 64.348 raw/s² gravity, exact lifter integration)
@@ -17,19 +17,22 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
   - Separate standing and running jump/leap animations
   - Soft and hard landing detection, landing animations, jump delays, and landing poses
 - Works for local and networked Flippy players (each Flippy gets its own skinned vertex/display-list buffers).
+- **Unique life icons**: Flippy and every playable NPC have their own Character Select life icon rendered from their actual head model/DNA colours.
 - Toontown species voice clips — Flippy speaks the dog voice, and each NPC speaks its own species voice (dog, duck, rabbit, mouse, or cat), using the original Toontown `AV_<species>_*.ogg` clips plus the shared laugh/surprise clips.
 - **Character controls / mod menu options**:
-  - **Jump height switch** in the mod menu: `Mario Jump Height` checkbox — off (default) uses the ported Toontown jump (24 raw/s jump force, 64.348 raw/s² gravity); on uses vanilla SM64 jump physics (jump velocity `42 + forwardVel * 0.25`, gravity `4.0` units/frame², terminal fall speed `75` units/frame).
+  - **Jump height switch** in the mod menu: `Mario Jump Height` checkbox — **on by default** uses vanilla SM64 jump physics (jump velocity `42 + forwardVel * 0.25`, gravity `4.0` units/frame², terminal fall speed `75` units/frame); turn it off for the ported Toontown jump (24 raw/s jump force, 64.348 raw/s² gravity).
+  - **Uber Mode**: `Uber Mode` checkbox plus a `Uber Health Points` slider (1 through 8). When enabled, health is capped at the selected number of points (1-8 wedges) and refills on toggle/slider change; turning it off restores the normal 8-point health bar.
   - **Sprint (press L to toggle)**: pressing L turns sprint on/off; while on, running speed scales from x1.00 to x1.50 (20 -> 30 raw/s) with matching run animation playback rate.
   - **Walk (press X to toggle)**: pressing X turns slow walk on/off (Toontown's 6 raw/s walk speed with the walk animation). Turning walk on turns sprint off, and vice versa.
   - **Punch and grab**: B punches with a fast Toontown hand gesture (`right-hand-start`), hitting enemies/objects through SM64 interactions. Pressing B in front of a grabbable object grabs and holds it (walk/jump while holding, press B again to throw).
   - **Enemy bounce**: landing on an enemy bounces Flippy upward with the engine's stomp bounce; vertical physics adopts the bounce velocity. Stomping an enemy also sends out a ground-pound shockwave that triggers nearby ground-pound-only objects.
-  - **Homing pies (press Y)**: pressing Y starts Flippy's Toontown `pie-throw` windup animation; when the animation reaches the actual overhand throw frame, he releases a homing pie using Toontown's `tart` prop model (scaled to 1.25x the size of Flippy's hand) with Toontown's pie-throw sound. The pie tracks the nearest enemy or target and:
+  - **Homing pies (press Y)**: pressing Y starts Flippy's Toontown `pie-throw` windup animation; when the animation reaches the actual overhand throw frame, he releases a faster homing pie using Toontown's `tart` prop model (scaled to 1.25x the size of Flippy's hand) with Toontown's pie-throw sound. The pie launches diagonally forward and upward (22 forward / 11 upward units per frame); with no target nearby it follows that arc and slowly falls to the ground under gentle gravity (0.42/frame, max fall speed 10). When a target is in range the pie homes onto it and ignores every collision except the target itself (it passes through floors, breakable objects, and other objects until it hits its target). The pie targets the nearest enemy or object and:
     - hurts normal enemies through the engine's attack interactions,
     - damages Bowser (reduces his health, plays his hurt/defeat reactions and defeats him when health reaches zero),
     - breaks breakable objects (breakable boxes, small breakable boxes, exclamation boxes, hidden breakable boxes, Whomp's Fortress breakable walls), and
     - creates a ground-pound shockwave that stomps nearby ground-pound-only objects (blue coin switches, wooden posts, water-level pillars, unused poundable platforms, THI tiny island tops, Whomps, and the Whomp King).
     - On every disappearance (impact or mid-air expiry), plays Toontown's tart hit sound, spawns the mist puff, and displays Toontown's animated `splat-tart` splat model (text + splatter), which always billboard-faces the camera and repeats on every pie — never only once per level.
+  - **Swimming**: underwater/in-water swim actions play the converted Toontown `swim` loop and lay the rendered toon horizontal like Toontown's `Toon.enterSwim` (`geomNode.setP(-89)`); the tilt is only applied while the swim animation is playing and is removed when leaving the swim state.
   - **Dialog lock**: while a dialog box is on screen (or the player is frozen), Flippy stops moving, jumping, punching, grabbing, and cannot toggle walk/sprint until the dialog closes.
 
 ## Playable Toontown NPCs
@@ -89,14 +92,14 @@ Each species also uses its own Toontown face parts instead of sharing one muzzle
 
 ## Animations and physics notes
 
-- Animation timing preserves Toontown's 24 fps clips at SM64's 30 Hz update rate, with a sub-frame animation clock for Toontown-style playback rates and held landing poses.
+- Animation timing preserves Toontown's 24 fps clips at SM64's 30 Hz update rate, with a sub-frame animation clock for Toontown-style playback rates and held landing poses. The converted `swim` clip is played while in SM64's water/swimming actions, with the toon pitched +89° on the rendered model (the converted equivalent of Toontown's -89° geometry pitch) only while swimming.
 - Physics uses the Toontown raw-unit scale (`34.85725812009392` SM64 world units per raw Toontown unit) and 30 Hz integration. Toontown jump mode uses Toontown's landing thresholds (hard landing below `-30` raw/s, soft landing below `-5` raw/s); Mario jump mode scales landing thresholds to its units/frame impact speeds so normal jumps still land softly.
 - The model's body (shorts, sleeves, arms, hands/fingers, legs and feet) is smoothly skinned at runtime in `toon_skin.lua` from the 43-joint skeleton animation; the head/eyes stay rigid to the head joint.
 - Vanilla actions such as doors, cannons, warps, cutscenes, holding/throwing objects, and damage temporarily take over and restore Toontown physics cleanly afterward.
 - Punching and grabbing use custom-driven vanilla punch actions with the Toontown `right-hand-start` gesture, so enemy/object hit detection and holding use the engine's normal interaction system while staying responsive.
 - The geo layout includes a held-object hand node (`geo_switch_mario_hand_grab_pos`) under Flippy's right hand, so grabbed objects render in his hand and the engine's held-object last position (HOLP) tracks the hand for throwing and placing down.
 - Enemy shocks use a brief stun with Flippy's looping `cringe` animation, metal-shock sparks, and guaranteed recovery (with 30 frames of invincibility) so Flippy never freezes in `ACT_SHOCKED`.
-- The homing pie uses the Toontown Realms `tart` battle prop mesh/texture converted to a custom SM64 actor (`actors/toon_pie_geo.bin`, built at 1.25x hand scale) with a Lua behavior (`toon_pie.lua`) for homing, impact effects, Bowser damage, breakable-object breaking, and ground-pound shockwaves. The pie only spawns when Flippy's `pie-throw` animation reaches the throw pose (converted clip frame 81), not on the initial Y press. The throw uses Toontown's `AA_pie_throw_only` sound (`sound/toon_pie_throw.mp3`), and every disappearance uses Toontown's tart hit sound (`sound/toon_pie_hit.ogg`) plus the camera-facing `splat-tart` effect (`actors/toon_splat_text_geo.bin` and `actors/toon_splat_blob_geo.bin`) animated from the original splat channel scales.
+- The homing pie uses the Toontown Realms `tart` battle prop mesh/texture converted to a custom SM64 actor (`actors/toon_pie_geo.bin`, built at 1.25x hand scale) with a Lua behavior (`toon_pie.lua`) for homing, impact effects, Bowser damage, breakable-object breaking, and ground-pound shockwaves. The pie only spawns when Flippy's `pie-throw` animation reaches the throw pose (converted clip frame 81), not on the initial Y press. It launches diagonally forward/upward at 22/11 units per frame and falls slowly when no target is available; while homing it checks only its target collision and ignores floors and all other objects. The throw uses Toontown's `AA_pie_throw_only` sound (`sound/toon_pie_throw.mp3`), and every disappearance uses Toontown's tart hit sound (`sound/toon_pie_hit.ogg`) plus the camera-facing `splat-tart` effect (`actors/toon_splat_text_geo.bin` and `actors/toon_splat_blob_geo.bin`) animated from the original splat channel scales.
 
 ## Credits
 

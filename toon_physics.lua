@@ -39,16 +39,84 @@ local TOON_UNITS_PER_RAW = 34.85725812009392
 local TOON_RAW_PER_FRAME = TOON_UNITS_PER_RAW / 30.0
 local TWO_PI = math.pi * 2.0
 
--- Mod-menu options (registered in main.lua). Default: ported Toontown jump height.
-TOON_SETTINGS = TOON_SETTINGS or { marioJump = false }
+-- Mod-menu options (registered in main.lua). Default: Mario jump height,
+-- normal 8-wedge health, Uber Mode off (health-point slider defaults to 4).
+TOON_SETTINGS = TOON_SETTINGS or {}
+if TOON_SETTINGS.marioJump == nil then TOON_SETTINGS.marioJump = true end
+if TOON_SETTINGS.uberMode == nil then TOON_SETTINGS.uberMode = false end
+if TOON_SETTINGS.uberHealth == nil then TOON_SETTINGS.uberHealth = 4 end
+
 function TOON_SET_MARIO_JUMP(enabled)
     TOON_SETTINGS.marioJump = enabled == true
+end
+
+local TOON_MAX_HEALTH = 0x880      -- vanilla full health (8 wedges)
+local TOON_UBER_HEALTH_STEP = 0x100 -- one health wedge / health point
+
+local function toon_local_mario()
+    local list = _G.gMarioStates
+    if type(list) ~= "table" then return nil end
+    local localIndex = 0
+    if list[0] ~= nil and list[0].playerIndex ~= nil then
+        localIndex = list[0].playerIndex
+    end
+    return list[localIndex] or list[0]
+end
+
+local function toon_health_cap()
+    local hp = tonumber(TOON_SETTINGS.uberHealth) or 4
+    hp = math.floor(hp + 0.5)
+    if hp < 1 then hp = 1 elseif hp > 8 then hp = 8 end
+    if hp >= 8 then return TOON_MAX_HEALTH end
+    return hp * TOON_UBER_HEALTH_STEP
+end
+
+-- Uber Mode: cap the local Toon's health at the selected number of health
+-- points (1 through 8). Enabling the toggle or moving the slider refills the
+-- selected amount; disabling restores the normal 8-wedge health bar.
+function TOON_SET_UBER_MODE(enabled)
+    TOON_SETTINGS.uberMode = enabled == true
+    local m = toon_local_mario()
+    if m ~= nil and m.health ~= nil then
+        m.health = TOON_SETTINGS.uberMode and toon_health_cap() or TOON_MAX_HEALTH
+    end
+end
+
+function TOON_SET_UBER_HEALTH(points)
+    points = tonumber(points) or 4
+    points = math.floor(points + 0.5)
+    if points < 1 then points = 1 elseif points > 8 then points = 8 end
+    TOON_SETTINGS.uberHealth = points
+    if TOON_SETTINGS.uberMode then
+        local m = toon_local_mario()
+        if m ~= nil and m.health ~= nil then
+            m.health = toon_health_cap()
+        end
+    end
 end
 
 -- Controller bit assignments (fallbacks if globals are unavailable in a test harness).
 local TOON_BUTTON_X = CONT_X or 0x0040
 local TOON_BUTTON_L = CONT_L or 0x0020
 local TOON_BUTTON_Y = CONT_Y or 0x0080
+
+-- Swim animation/tilt: Toontown Toon.enterSwim() calls loop('swim') and
+-- getGeomNode().setP(-89.0) (lay the toon horizontal, face down). Converting
+-- Toontown raw (+Y forward, +Z up) to engine (+Z forward, +Y up) flips the X
+-- pitch sign, so the equivalent SM64 rendered pitch is +89 degrees.
+local TOON_SWIM_PITCH_ANGLE = math.floor(89.0 * 65536.0 / 360.0 + 0.5) -- 16202
+local TOON_SWIM_ACTIONS = {}
+local function toon_add_swim_action(actionId)
+    if actionId ~= nil then TOON_SWIM_ACTIONS[actionId] = true end
+end
+toon_add_swim_action(ACT_WATER_IDLE)
+toon_add_swim_action(ACT_HOLD_WATER_IDLE)
+toon_add_swim_action(ACT_BREASTSTROKE)
+toon_add_swim_action(ACT_SWIMMING_END)
+toon_add_swim_action(ACT_FLUTTER_KICK)
+toon_add_swim_action(ACT_HOLD_BREASTSTROKE)
+toon_add_swim_action(ACT_HOLD_SWIMMING_END)
+toon_add_swim_action(ACT_HOLD_FLUTTER_KICK)
 
 -- GravityWalker / OTPGlobals constants (raw Toontown units, 30 Hz update rate).
 -- CollisionHandlerGravity in Panda3D integrates exact constant-acceleration motion:
@@ -121,6 +189,7 @@ local function toon_get_state(m)
             pieThrowActive = false, -- playing the pie-throw windup/throw animation
             pieThrowReleased = false, -- pie has been released at the throw frame
             shockTimer = 0, -- custom ACT_SHOCKED / ACT_WATER_SHOCKED stun timer
+            swimTilted = false, -- rendered swim model pitch applied this action
         }
         toonStates[idx] = st
     end
@@ -142,6 +211,7 @@ local function toon_check_external_transition(m, st)
         st.lastVelY = 0.0
         st.pieThrowActive = false
         st.pieThrowReleased = false
+        st.swimTilted = false
     end
     st.lastPrevAction = prev
     st.initialized = true
@@ -780,6 +850,50 @@ local function toon_hook_gravity(m)
     return 0
 end
 
+-- Per-frame post-action hook: keep Uber Mode health capped (including after
+-- respawns/healing), and handle swim animation model orientation.
+local function toon_on_mario_update(m)
+    if m == nil then return end
+    if TOON_SETTINGS ~= nil and TOON_SETTINGS.uberMode and toon_is_toon_character(m) then
+        local localIndex = 0
+        local list = _G.gMarioStates
+        if type(list) == "table" and list[0] ~= nil and list[0].playerIndex ~= nil then
+            localIndex = list[0].playerIndex
+        end
+        if (m.playerIndex or 0) == localIndex and m.health ~= nil then
+            local cap = toon_health_cap()
+            if m.health > cap then m.health = cap end
+        end
+    end
+
+    if not toon_is_toon_character(m) then return end
+    local st = toon_get_state(m)
+    local gfx = m.marioObj and m.marioObj.header and m.marioObj.header.gfx
+    local swimInfo = toon_anim_info_for_model(m, "swim")
+    if TOON_SWIM_ACTIONS[m.action or 0] and swimInfo ~= nil then
+        -- Underwater: loop the converted Toontown swim clip and tilt the
+        -- rendered toon like Toon.enterSwim().
+        toon_set_anim(m, "swim", 1.0)
+        if gfx and gfx.angle then
+            gfx.angle.x = TOON_SWIM_PITCH_ANGLE
+            gfx.angle.y = (m.faceAngle and m.faceAngle.y) or gfx.angle.y
+            gfx.angle.z = 0
+        end
+        st.swimTilted = true
+    elseif st.swimTilted then
+        -- Swim animation ended: remove only our pitch if the action did not
+        -- already overwrite the rendered angle.
+        st.swimTilted = false
+        if gfx and gfx.angle and gfx.angle.x == TOON_SWIM_PITCH_ANGLE then
+            gfx.angle.x = 0
+        end
+    end
+end
+
+if hook_event ~= nil and HOOK_MARIO_UPDATE ~= nil then
+    hook_event(HOOK_MARIO_UPDATE, toon_on_mario_update)
+end
+
 hook_mario_action(ACT_IDLE, { every_frame = toon_hook_ground })
 hook_mario_action(ACT_WALKING, { every_frame = toon_hook_ground })
 hook_mario_action(ACT_JUMP, { every_frame = toon_hook_air, gravity = toon_hook_gravity })
@@ -1045,16 +1159,16 @@ function TOON_BUILD_ANIM_TABLE(rig_key)
     mapAnim(CHAR_ANIM_SUMMON_STAR, "give-props")
     mapAnim(CHAR_ANIM_RETURN_STAR_APPROACH_DOOR, "walk")
     mapAnim(CHAR_ANIM_BACKWARDS_WATER_KB, "cringe")
-    mapAnim(CHAR_ANIM_SWIM_WITH_OBJ_PART1, "run")
+    mapAnim(CHAR_ANIM_SWIM_WITH_OBJ_PART1, "swim")
 
     -- 160..163
-    mapAnim(CHAR_ANIM_SWIM_WITH_OBJ_PART2, "run")
-    mapAnim(CHAR_ANIM_FLUTTERKICK_WITH_OBJ, "run")
+    mapAnim(CHAR_ANIM_SWIM_WITH_OBJ_PART2, "swim")
+    mapAnim(CHAR_ANIM_FLUTTERKICK_WITH_OBJ, "swim")
     mapAnim(CHAR_ANIM_WATER_ACTION_END_WITH_OBJ, "neutral")
     mapAnim(CHAR_ANIM_STOP_GRAB_OBJ_WATER, "right-hand")
 
     -- 164..167
-    mapAnim(CHAR_ANIM_WATER_IDLE_WITH_OBJ, "right-hand")
+    mapAnim(CHAR_ANIM_WATER_IDLE_WITH_OBJ, "swim")
     mapAnim(CHAR_ANIM_DROWNING_PART1, "conked")
     mapAnim(CHAR_ANIM_DROWNING_PART2, "conked")
     mapAnim(CHAR_ANIM_WATER_DYING, "conked")
@@ -1062,11 +1176,11 @@ function TOON_BUILD_ANIM_TABLE(rig_key)
     -- 168..171
     mapAnim(CHAR_ANIM_WATER_FORWARD_KB, "cringe")
     mapAnim(CHAR_ANIM_FALL_FROM_WATER, "jump-zhang")
-    mapAnim(CHAR_ANIM_SWIM_PART1, "run")
-    mapAnim(CHAR_ANIM_SWIM_PART2, "run")
+    mapAnim(CHAR_ANIM_SWIM_PART1, "swim")
+    mapAnim(CHAR_ANIM_SWIM_PART2, "swim")
 
     -- 172..175
-    mapAnim(CHAR_ANIM_FLUTTERKICK, "run")
+    mapAnim(CHAR_ANIM_FLUTTERKICK, "swim")
     mapAnim(CHAR_ANIM_WATER_ACTION_END, "neutral")
     mapAnim(CHAR_ANIM_WATER_PICK_UP_OBJ, "press-button")
     mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART2, "right-hand")
@@ -1074,7 +1188,7 @@ function TOON_BUILD_ANIM_TABLE(rig_key)
     -- 176..179
     mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART1, "right-hand-start")
     mapAnim(CHAR_ANIM_WATER_THROW_OBJ, "leap_zstart")
-    mapAnim(CHAR_ANIM_WATER_IDLE, "neutral")
+    mapAnim(CHAR_ANIM_WATER_IDLE, "swim")
     mapAnim(CHAR_ANIM_WATER_STAR_DANCE, "victory-dance")
 
     -- 180..183

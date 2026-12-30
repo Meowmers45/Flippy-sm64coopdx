@@ -1,5 +1,5 @@
 -- name: [CS] Flippy
--- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nAlso includes eight playable Toontown NPCs with their real Toontown DNA: Moe Zart, Barnacle Bessie, Clerk Clara, Julius Wheezer, Professor Pete, Lil Oldman, Sticky Lou and Meowmers.\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height checkbox. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
+-- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nAlso includes eight playable Toontown NPCs with their real Toontown DNA: Moe Zart, Barnacle Bessie, Clerk Clara, Julius Wheezer, Professor Pete, Lil Oldman, Sticky Lou and Meowmers.\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height (on by default), Uber Mode toggle and 1-8 health-point slider. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
 
 local TEXT_MOD_NAME = get_active_mod().name
 
@@ -11,14 +11,23 @@ end
 
 -- Mod menu settings / controls
 if hook_mod_menu_text then
-    hook_mod_menu_text("Jump Height: Toontown (enable below for Mario)")
+    hook_mod_menu_text("Jump Height: Mario (disable below for Toontown)")
     hook_mod_menu_text("Sprint: press L to toggle (1.50x run speed)")
     hook_mod_menu_text("Walk: press X to toggle (slow walk)")
     hook_mod_menu_text("Homing Pie: press Y near enemies/objects to throw")
+    hook_mod_menu_text("Uber Mode: cap health at 1-8 points when enabled")
 end
 if hook_mod_menu_checkbox then
-    hook_mod_menu_checkbox("Mario Jump Height", false, function(index, value)
+    hook_mod_menu_checkbox("Mario Jump Height", true, function(index, value)
         if TOON_SET_MARIO_JUMP then TOON_SET_MARIO_JUMP(value) end
+    end)
+    hook_mod_menu_checkbox("Uber Mode", false, function(index, value)
+        if TOON_SET_UBER_MODE then TOON_SET_UBER_MODE(value) end
+    end)
+end
+if hook_mod_menu_slider then
+    hook_mod_menu_slider("Uber Health Points", 4, 1, 8, function(index, value)
+        if TOON_SET_UBER_HEALTH then TOON_SET_UBER_HEALTH(value) end
     end)
 end
 
@@ -47,8 +56,12 @@ for _, npc in ipairs(TOON_NPCS) do
 end
 
 --- Load Textures ---
--- Located in "textures/toon_icon.tex"
+-- Located in "textures/toon_icon*.tex"
 local TEX_TOON_LIFE_ICON = get_texture_info("toon_icon")
+local TEX_TOON_NPC_LIFE_ICON = {}
+for _, npc in ipairs(TOON_NPCS) do
+    TEX_TOON_NPC_LIFE_ICON[npc.key] = get_texture_info("toon_icon_" .. npc.key)
+end
 
 --- Voice ---
 -- All sound files are located in "sound" folder. Each Toontown species has
@@ -219,7 +232,7 @@ local function on_character_select_load()
             npc.skin,
             model,
             CT_MARIO,
-            TEX_TOON_LIFE_ICON,
+            TEX_TOON_NPC_LIFE_ICON[npc.key],
             1
         )
         if _G.charSelect.character_add_animations and TOON_BUILD_ANIM_TABLE then
