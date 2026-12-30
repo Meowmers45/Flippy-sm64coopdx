@@ -17,7 +17,7 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
   - Separate standing and running jump/leap animations
   - Soft and hard landing detection, landing animations, jump delays, and landing poses
 - Works for local and networked Flippy players (each Flippy gets its own skinned vertex/display-list buffers).
-- Toontown dog voice clips.
+- Toontown species voice clips — Flippy speaks the dog voice, and each NPC speaks its own species voice (dog, duck, rabbit, mouse, or cat), using the original Toontown `AV_<species>_*.ogg` clips plus the shared laugh/surprise clips.
 - **Character controls / mod menu options**:
   - **Jump height switch** in the mod menu: `Mario Jump Height` checkbox — off (default) uses the ported Toontown jump (24 raw/s jump force, 64.348 raw/s² gravity); on uses vanilla SM64 jump physics (jump velocity `42 + forwardVel * 0.25`, gravity `4.0` units/frame², terminal fall speed `75` units/frame).
   - **Sprint (press L to toggle)**: pressing L turns sprint on/off; while on, running speed scales from x1.00 to x1.50 (20 -> 30 raw/s) with matching run animation playback rate.
@@ -34,7 +34,7 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
 
 ## Playable Toontown NPCs
 
-The mod also adds these eight Toontown Realms NPCs as separate playable characters. Every character is built from that NPC's actual Toontown DNA record (`npctoons.json` / `ToonDNA.py`) — species head, body/leg size, body scale, shorts or skirt torso, clothing textures and colours, and its own converted animation set built from the matching Toontown rig BAMs. All eight share Flippy's moveset, controls, pies, physics and Character Select palette customization. Species heads use only the neutral muzzle geometry (`muzzle-*-neutral`), matching Toontown's default face instead of stacking the extra expression muzzles.
+The mod also adds these eight Toontown Realms NPCs as separate playable characters. Every character is built from that NPC's actual Toontown DNA record (`npctoons.json` / `ToonDNA.py`) — species head, body/leg size, body scale, shorts or skirt torso, clothing textures and colours, and its own converted animation set built from the matching Toontown rig BAMs. All eight share Flippy's moveset, controls, pies, physics and Character Select palette customization, and each speaks its own species voice. Species heads use only the neutral muzzle geometry (`muzzle-*-neutral`), matching Toontown's default face instead of stacking the extra expression muzzles.
 
 | Character | DNA head | Build / outfit | Arm/fur | Head/fur | Legs/feet | Shirt / sleeves | Bottom |
 | --- | --- | --- | --- | --- | --- | --- | --- |

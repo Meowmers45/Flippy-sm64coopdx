@@ -32,14 +32,14 @@ local E_MODEL_TOON = smlua_model_util_get_id("toon_geo")
 -- Fields: SKIN = armColor, HAIR = headColor, SHOES = legColor,
 -- SHIRT = shirt colour, CAP = sleeve colour, PANTS = bottom colour.
 local TOON_NPCS = {
-    { key = "moe_zart", name = "Moe Zart", skin = "3ebd83", shirt = "ee4448", cap = "ee4448", pants = "dc686b", hair = "3ebd83", shoes = "3ebd83" },
-    { key = "barnacle_bessie", name = "Barnacle Bessie", skin = "8cd253", shirt = "8b48bf", cap = "8b48bf", pants = "b979db", hair = "8cd253", shoes = "8cd253" },
-    { key = "clerk_clara", name = "Clerk Clara", skin = "ee4448", shirt = "318fc5", cap = "318fc5", pants = "ffffff", hair = "ee4448", shoes = "ee4448" },
-    { key = "julius_wheezer", name = "Julius Wheezer", skin = "318fc5", shirt = "dc686b", cap = "dc686b", pants = "a35b45", hair = "318fc5", shoes = "318fc5" },
-    { key = "professor_pete", name = "Professor Pete", skin = "318fc5", shirt = "fee552", cap = "fee552", pants = "feb182", hair = "318fc5", shoes = "318fc5" },
-    { key = "lil_oldman", name = "Lil Oldman", skin = "7661d2", shirt = "8cd253", cap = "8cd253", pants = "318fc5", hair = "7661d2", shoes = "7661d2" },
-    { key = "sticky_lou", name = "Sticky Lou", skin = "b53c70", shirt = "59d1f3", cap = "59d1f3", pants = "91732a", hair = "b53c70", shoes = "b53c70" },
-    { key = "meowmers", name = "Meowmers", skin = "4c4c59", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "fee552", shoes = "ffffff" },
+    { key = "moe_zart", name = "Moe Zart", species = "dog", skin = "3ebd83", shirt = "ee4448", cap = "ee4448", pants = "dc686b", hair = "3ebd83", shoes = "3ebd83" },
+    { key = "barnacle_bessie", name = "Barnacle Bessie", species = "duck", skin = "8cd253", shirt = "8b48bf", cap = "8b48bf", pants = "b979db", hair = "8cd253", shoes = "8cd253" },
+    { key = "clerk_clara", name = "Clerk Clara", species = "rabbit", skin = "ee4448", shirt = "318fc5", cap = "318fc5", pants = "ffffff", hair = "ee4448", shoes = "ee4448" },
+    { key = "julius_wheezer", name = "Julius Wheezer", species = "mouse", skin = "318fc5", shirt = "dc686b", cap = "dc686b", pants = "a35b45", hair = "318fc5", shoes = "318fc5" },
+    { key = "professor_pete", name = "Professor Pete", species = "cat", skin = "318fc5", shirt = "fee552", cap = "fee552", pants = "feb182", hair = "318fc5", shoes = "318fc5" },
+    { key = "lil_oldman", name = "Lil Oldman", species = "rabbit", skin = "7661d2", shirt = "8cd253", cap = "8cd253", pants = "318fc5", hair = "7661d2", shoes = "7661d2" },
+    { key = "sticky_lou", name = "Sticky Lou", species = "mouse", skin = "b53c70", shirt = "59d1f3", cap = "59d1f3", pants = "91732a", hair = "b53c70", shoes = "b53c70" },
+    { key = "meowmers", name = "Meowmers", species = "cat", skin = "4c4c59", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "fee552", shoes = "ffffff" },
 }
 local E_MODEL_TOON_NPC = {}
 for _, npc in ipairs(TOON_NPCS) do
@@ -51,51 +51,70 @@ end
 local TEX_TOON_LIFE_ICON = get_texture_info("toon_icon")
 
 --- Voice ---
--- All sound files are located in "sound" folder (Toontown dog voice clips)
-local VOICETABLE_TOON = {
-    [CHAR_SOUND_OKEY_DOKEY] =        'toon_dog_short.ogg',
-    [CHAR_SOUND_LETS_A_GO] =         'toon_dog_exclaim.ogg',
-    [CHAR_SOUND_GAME_OVER] =         'toon_dog_long.ogg',
-    [CHAR_SOUND_PUNCH_YAH] =         'toon_dog_short.ogg',
-    [CHAR_SOUND_PUNCH_WAH] =         'toon_dog_med.ogg',
-    [CHAR_SOUND_PUNCH_HOO] =         'toon_dog_exclaim.ogg',
-    [CHAR_SOUND_YAH_WAH_HOO] =       {'toon_dog_short.ogg', 'toon_dog_med.ogg', 'toon_dog_exclaim.ogg'},
-    [CHAR_SOUND_HOOHOO] =            'toon_dog_med.ogg',
-    [CHAR_SOUND_YAHOO_WAHA_YIPPEE] = {'toon_dog_long.ogg', 'toon_dog_exclaim.ogg'},
-    [CHAR_SOUND_UH] =                'toon_dog_short.ogg',
-    [CHAR_SOUND_UH2] =               'toon_dog_med.ogg',
-    [CHAR_SOUND_UH2_2] =             'toon_dog_med.ogg',
-    [CHAR_SOUND_DOH] =               'toon_dog_short.ogg',
-    [CHAR_SOUND_OOOF] =              'toon_dog_short.ogg',
-    [CHAR_SOUND_OOOF2] =             'toon_dog_short.ogg',
-    [CHAR_SOUND_HAHA] =              'toon_laugh.ogg',
-    [CHAR_SOUND_HAHA_2] =            'toon_laugh.ogg',
-    [CHAR_SOUND_YAHOO] =             'toon_dog_long.ogg',
-    [CHAR_SOUND_WHOA] =              'toon_surprise.ogg',
-    [CHAR_SOUND_EEUH] =              'toon_dog_med.ogg',
-    [CHAR_SOUND_WAAAOOOW] =          'toon_dog_howl.ogg',
-    [CHAR_SOUND_TWIRL_BOUNCE] =      'toon_dog_exclaim.ogg',
-    [CHAR_SOUND_GROUND_POUND_WAH] =  'toon_dog_short.ogg',
-    [CHAR_SOUND_WAH2] =              'toon_dog_exclaim.ogg',
-    [CHAR_SOUND_HRMM] =              'toon_dog_med.ogg',
-    [CHAR_SOUND_HERE_WE_GO] =        'toon_dog_exclaim.ogg',
-    [CHAR_SOUND_SO_LONGA_BOWSER] =   'toon_dog_long.ogg',
-    [CHAR_SOUND_ATTACKED] =          'toon_dog_short.ogg',
-    [CHAR_SOUND_PANTING] =           'toon_dog_med.ogg',
-    [CHAR_SOUND_PANTING_COLD] =      'toon_dog_question.ogg',
-    [CHAR_SOUND_ON_FIRE] =           'toon_dog_howl.ogg',
-    [CHAR_SOUND_IMA_TIRED] =         'toon_dog_question.ogg',
-    [CHAR_SOUND_YAWNING] =           'toon_dog_long.ogg',
-    [CHAR_SOUND_SNORING1] =          'toon_dog_short.ogg',
-    [CHAR_SOUND_SNORING2] =          'toon_dog_med.ogg',
-    [CHAR_SOUND_SNORING3] =          'toon_dog_short.ogg',
-    [CHAR_SOUND_COUGHING1] =         'toon_dog_short.ogg',
-    [CHAR_SOUND_COUGHING2] =         'toon_dog_short.ogg',
-    [CHAR_SOUND_COUGHING3] =         'toon_dog_short.ogg',
-    [CHAR_SOUND_DYING] =             'toon_dog_long.ogg',
-    [CHAR_SOUND_DROWNING] =          'toon_dog_question.ogg',
-    [CHAR_SOUND_MAMA_MIA] =          'toon_dog_long.ogg'
+-- All sound files are located in "sound" folder. Each Toontown species has
+-- its own six AV_<species> dialogue clips (short/med/long/question/exclaim/howl)
+-- plus the shared emotion clips.
+local function make_toon_voicetable(species)
+    local short = 'toon_' .. species .. '_short.ogg'
+    local med = 'toon_' .. species .. '_med.ogg'
+    local long = 'toon_' .. species .. '_long.ogg'
+    local question = 'toon_' .. species .. '_question.ogg'
+    local exclaim = 'toon_' .. species .. '_exclaim.ogg'
+    local howl = 'toon_' .. species .. '_howl.ogg'
+    return {
+        [CHAR_SOUND_OKEY_DOKEY] =        short,
+        [CHAR_SOUND_LETS_A_GO] =         exclaim,
+        [CHAR_SOUND_GAME_OVER] =         long,
+        [CHAR_SOUND_PUNCH_YAH] =         short,
+        [CHAR_SOUND_PUNCH_WAH] =         med,
+        [CHAR_SOUND_PUNCH_HOO] =         exclaim,
+        [CHAR_SOUND_YAH_WAH_HOO] =       {short, med, exclaim},
+        [CHAR_SOUND_HOOHOO] =            med,
+        [CHAR_SOUND_YAHOO_WAHA_YIPPEE] = {long, exclaim},
+        [CHAR_SOUND_UH] =                short,
+        [CHAR_SOUND_UH2] =               med,
+        [CHAR_SOUND_UH2_2] =             med,
+        [CHAR_SOUND_DOH] =               short,
+        [CHAR_SOUND_OOOF] =              short,
+        [CHAR_SOUND_OOOF2] =             short,
+        [CHAR_SOUND_HAHA] =              'toon_laugh.ogg',
+        [CHAR_SOUND_HAHA_2] =            'toon_laugh.ogg',
+        [CHAR_SOUND_YAHOO] =             long,
+        [CHAR_SOUND_WHOA] =              'toon_surprise.ogg',
+        [CHAR_SOUND_EEUH] =              med,
+        [CHAR_SOUND_WAAAOOOW] =          howl,
+        [CHAR_SOUND_TWIRL_BOUNCE] =      exclaim,
+        [CHAR_SOUND_GROUND_POUND_WAH] =  short,
+        [CHAR_SOUND_WAH2] =              exclaim,
+        [CHAR_SOUND_HRMM] =              med,
+        [CHAR_SOUND_HERE_WE_GO] =        exclaim,
+        [CHAR_SOUND_SO_LONGA_BOWSER] =   long,
+        [CHAR_SOUND_ATTACKED] =          short,
+        [CHAR_SOUND_PANTING] =           med,
+        [CHAR_SOUND_PANTING_COLD] =      question,
+        [CHAR_SOUND_ON_FIRE] =           howl,
+        [CHAR_SOUND_IMA_TIRED] =         question,
+        [CHAR_SOUND_YAWNING] =           long,
+        [CHAR_SOUND_SNORING1] =          short,
+        [CHAR_SOUND_SNORING2] =          med,
+        [CHAR_SOUND_SNORING3] =          short,
+        [CHAR_SOUND_COUGHING1] =         short,
+        [CHAR_SOUND_COUGHING2] =         short,
+        [CHAR_SOUND_COUGHING3] =         short,
+        [CHAR_SOUND_DYING] =             long,
+        [CHAR_SOUND_DROWNING] =          question,
+        [CHAR_SOUND_MAMA_MIA] =          long,
+    }
+end
+
+local VOICETABLE_TOON_BY_SPECIES = {
+    dog = make_toon_voicetable("dog"),
+    cat = make_toon_voicetable("cat"),
+    duck = make_toon_voicetable("duck"),
+    rabbit = make_toon_voicetable("rabbit"),
+    mouse = make_toon_voicetable("mouse"),
 }
+local VOICETABLE_TOON = VOICETABLE_TOON_BY_SPECIES.dog
 
 -- Palette slot mapping for the Toon model:
 --   PANTS   = shorts
@@ -189,8 +208,8 @@ local function on_character_select_load()
     _G.charSelect.character_add_palette_preset(E_MODEL_TOON, PALETTE_TOON_BUBBLEGUM, "Bubblegum")
     _G.charSelect.character_add_palette_preset(E_MODEL_TOON, PALETTE_TOON_MIDNIGHT, "Midnight")
 
-    -- NPC Toons: same moveset, voice and animation code as Flippy, each built
-    -- from its own Toontown DNA model/rig and palette.
+    -- NPC Toons: same moveset and animation code as Flippy, each built from
+    -- its own Toontown DNA model/rig/palette and using its species voice.
     for _, npc in ipairs(TOON_NPCS) do
         local model = E_MODEL_TOON_NPC[npc.name]
         local charNum = _G.charSelect.character_add(
@@ -206,7 +225,7 @@ local function on_character_select_load()
         if _G.charSelect.character_add_animations and TOON_BUILD_ANIM_TABLE then
             _G.charSelect.character_add_animations(model, TOON_BUILD_ANIM_TABLE(npc.key))
         end
-        _G.charSelect.character_add_voice(model, VOICETABLE_TOON)
+        _G.charSelect.character_add_voice(model, VOICETABLE_TOON_BY_SPECIES[npc.species] or VOICETABLE_TOON)
         _G.charSelect.character_add_palette_preset(model, {
             [PANTS] = npc.pants, [SHIRT] = npc.shirt, [GLOVES] = "ffffff",
             [SHOES] = npc.shoes, [HAIR] = npc.hair, [SKIN] = npc.skin,
