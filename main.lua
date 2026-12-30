@@ -39,7 +39,7 @@ local TOON_NPCS = {
     { key = "professor_pete", name = "Professor Pete", species = "cat", skin = "318fc5", shirt = "fee552", cap = "fee552", pants = "feb182", hair = "318fc5", shoes = "318fc5" },
     { key = "lil_oldman", name = "Lil Oldman", species = "rabbit", skin = "7661d2", shirt = "8cd253", cap = "8cd253", pants = "318fc5", hair = "7661d2", shoes = "7661d2" },
     { key = "sticky_lou", name = "Sticky Lou", species = "mouse", skin = "b53c70", shirt = "59d1f3", cap = "59d1f3", pants = "91732a", hair = "b53c70", shoes = "b53c70" },
-    { key = "meowmers", name = "Meowmers", species = "cat", skin = "4c4c59", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "fee552", shoes = "ffffff" },
+    { key = "meowmers", name = "Meowmers", species = "cat", skin = "4c4c59", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "ffcb30", shoes = "ffffff" },
 }
 local E_MODEL_TOON_NPC = {}
 for _, npc in ipairs(TOON_NPCS) do
