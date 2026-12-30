@@ -45,9 +45,9 @@ The mod also adds these eight Toontown Realms NPCs as separate playable characte
 | Professor Pete | Cat `cll` | Shorts, medium torso + long legs | `318fc5` | `318fc5` | `318fc5` | `fee552` | `feb182` (`desat_shorts_2`) |
 | Lil Oldman | Rabbit `rll` | Shorts, large torso + medium legs | `7661d2` | `7661d2` | `7661d2` | `8cd253` | `318fc5` (`desat_shorts_2`) |
 | Sticky Lou | Mouse `mls` | Shorts, large torso + small legs | `b53c70` | `b53c70` | `b53c70` | `59d1f3` | `91732a` (`desat_shorts_1`) |
-| Meowmers | Cat `css` | Skirt, medium torso + medium legs | `4c4c59` | `fee552` | `ffffff` | `ee4448` | `ee4448` (`4thJulySkirt1`) |
+| Meowmers | Cat `css` | Skirt, medium torso + medium legs | `4c4c59` | `fee552` | `ffffff` | `ffffff` | `ffffff` (`4thJulySkirt1`) |
 
-Clothing textures also come from each NPC's DNA (`shirt_1` / `desat_shirt_*`, `tt_t_chr_avt_shirtSleeve_toonTask1`, skirts and shorts above). Moe keeps Flippy-style black dog ears; the other species' ears are tinted with their head colour. Meowmers uses its real source clothing (`shirt_1.png`, `tt_t_chr_avt_shirtSleeve_toonTask1.png`, `4thJulySkirt1.png`) and its canonical colours (yellow head, black arms, white legs, red outfit); its NPCToons colour indices were corrected because the source tuple lists them in the wrong order.
+Clothing textures also come from each NPC's DNA (`shirt_1` / `desat_shirt_*`, `tt_t_chr_avt_shirtSleeve_toonTask1`, skirts and shorts above). Moe keeps Flippy-style black dog ears; the other species' ears are tinted with their head colour. Meowmers uses its real source clothing (`shirt_1.png`, `tt_t_chr_avt_shirtSleeve_toonTask1.png`, `4thJulySkirt1.png`) and its canonical colours (yellow head, black arms, white legs); its NPCToons colour indices were corrected because the source tuple lists them in the wrong order. Because those three clothing maps are already full-colour textures, her shirt/sleeves/skirt tint colours are white so the original colours are preserved instead of being recoloured red.
 
 ## Requirements
 
