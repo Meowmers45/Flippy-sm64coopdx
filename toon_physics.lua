@@ -110,16 +110,27 @@ local function toon_add_swim_action(actionId)
     if actionId ~= nil then TOON_SWIM_ACTIONS[actionId] = true end
 end
 toon_add_swim_action(ACT_WATER_IDLE)
+toon_add_swim_action(ACT_WATER_ACTION_END)
 toon_add_swim_action(ACT_HOLD_WATER_IDLE)
+toon_add_swim_action(ACT_HOLD_WATER_ACTION_END)
 toon_add_swim_action(ACT_BREASTSTROKE)
 toon_add_swim_action(ACT_SWIMMING_END)
 toon_add_swim_action(ACT_FLUTTER_KICK)
 toon_add_swim_action(ACT_HOLD_BREASTSTROKE)
 toon_add_swim_action(ACT_HOLD_SWIMMING_END)
 toon_add_swim_action(ACT_HOLD_FLUTTER_KICK)
+toon_add_swim_action(ACT_WATER_PLUNGE)
 -- Being shot out of a cannon (and the Wing Cap flight entered directly from
 -- the cannon shot) uses the same Toontown swim animation/tilt as underwater.
 toon_add_swim_action(ACT_SHOT_FROM_CANNON)
+-- ACT_WATER_ACTION_END / ACT_HOLD_WATER_ACTION_END wait for their animation to
+-- finish before switching to ACT_WATER_IDLE / ACT_HOLD_WATER_IDLE. Preserve the
+-- action's own character anim ID on these transitions (instead of -1) so the
+-- engine still sees the clip end and exits the transition while playing swim.
+local TOON_SWIM_END_ANIM_ID = {}
+if ACT_WATER_ACTION_END ~= nil and CHAR_ANIM_WATER_ACTION_END ~= nil then
+    TOON_SWIM_END_ANIM_ID[ACT_WATER_ACTION_END] = CHAR_ANIM_WATER_ACTION_END
+end
 
 -- GravityWalker / OTPGlobals constants (raw Toontown units, 30 Hz update rate).
 -- CollisionHandlerGravity in Panda3D integrates exact constant-acceleration motion:
@@ -954,8 +965,21 @@ local function toon_on_mario_update(m)
         or (action == ACT_FLYING and (m.actionArg or 0) == 0) -- Wing Cap flight entered from a cannon shot
     if playSwim and swimInfo ~= nil then
         -- Underwater / cannon flight: loop the converted Toontown swim clip
-        -- and tilt the rendered toon like Toon.enterSwim().
+        -- and tilt the rendered toon like Toon.enterSwim(). Keep the swim
+        -- animation running while stationary in water (including the engine's
+        -- water-action-end transition into idle).
         toon_set_anim(m, "swim", 1.0)
+        if gfx and gfx.animInfo then
+            local swimAnimID = TOON_SWIM_END_ANIM_ID[action]
+            if action == ACT_HOLD_WATER_ACTION_END then
+                swimAnimID = ((m.actionArg or 0) == 0)
+                    and CHAR_ANIM_WATER_ACTION_END_WITH_OBJ
+                    or CHAR_ANIM_STOP_GRAB_OBJ_WATER
+            end
+            if swimAnimID ~= nil then
+                gfx.animInfo.animID = swimAnimID
+            end
+        end
         if gfx and gfx.angle then
             gfx.angle.x = TOON_SWIM_PITCH_ANGLE
             gfx.angle.y = (m.faceAngle and m.faceAngle.y) or gfx.angle.y
@@ -1246,8 +1270,8 @@ function TOON_BUILD_ANIM_TABLE(rig_key)
     -- 160..163
     mapAnim(CHAR_ANIM_SWIM_WITH_OBJ_PART2, "swim")
     mapAnim(CHAR_ANIM_FLUTTERKICK_WITH_OBJ, "swim")
-    mapAnim(CHAR_ANIM_WATER_ACTION_END_WITH_OBJ, "neutral")
-    mapAnim(CHAR_ANIM_STOP_GRAB_OBJ_WATER, "right-hand")
+    mapAnim(CHAR_ANIM_WATER_ACTION_END_WITH_OBJ, "swim")
+    mapAnim(CHAR_ANIM_STOP_GRAB_OBJ_WATER, "swim")
 
     -- 164..167
     mapAnim(CHAR_ANIM_WATER_IDLE_WITH_OBJ, "swim")
@@ -1263,7 +1287,7 @@ function TOON_BUILD_ANIM_TABLE(rig_key)
 
     -- 172..175
     mapAnim(CHAR_ANIM_FLUTTERKICK, "swim")
-    mapAnim(CHAR_ANIM_WATER_ACTION_END, "neutral")
+    mapAnim(CHAR_ANIM_WATER_ACTION_END, "swim")
     mapAnim(CHAR_ANIM_WATER_PICK_UP_OBJ, "press-button")
     mapAnim(CHAR_ANIM_WATER_GRAB_OBJ_PART2, "right-hand")
 
