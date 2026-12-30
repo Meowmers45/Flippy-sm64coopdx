@@ -753,7 +753,15 @@ end
 
 function TOON_PIE_TRY_THROW(m)
     if m == nil or m.marioObj == nil then return false end
+    -- Only the owning client spawns the synchronized pie. Remote player states
+    -- also run the action hooks, so without this every client would spawn its
+    -- own copy of the same throw (one pie per player in the room).
     local idx = m.playerIndex or 0
+    local localIndex = 0
+    if type(gMarioStates) == "table" and gMarioStates[0] ~= nil and gMarioStates[0].playerIndex ~= nil then
+        localIndex = gMarioStates[0].playerIndex
+    end
+    if idx ~= localIndex then return false end
     local frame = 0
     if type(get_area_update_counter) == "function" then frame = get_area_update_counter() or 0 end
     local last = pieCooldowns[idx]
