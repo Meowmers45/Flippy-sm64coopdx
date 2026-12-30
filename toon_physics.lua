@@ -879,6 +879,53 @@ local function toon_hook_gravity(m)
     return 0
 end
 
+-- When Character Select's moveset toggle is off, vanilla SM64 actions run but
+-- Character Select still replaces the rendered clip with our converted Toontown
+-- walking/running clips. Vanilla uses large animation accelerations for these
+-- actions (e.g. forwardVel / 4), which makes our short Toontown clips spin far
+-- too fast. Rescale animAccel to the same speed-based playback rates the custom
+-- Toontown moveset uses (walk: rawSpeed / 10, run: rawSpeed / 20).
+local TOON_ANIM_ACCEL_ONE = 0x10000
+local TOON_VANILLA_WALK_ANIMS = {}
+local TOON_VANILLA_RUN_ANIMS = {}
+local function toon_mark_vanilla_loco_anim(set, animId)
+    if animId ~= nil then set[animId] = true end
+end
+toon_mark_vanilla_loco_anim(TOON_VANILLA_WALK_ANIMS, CHAR_ANIM_WALKING)
+toon_mark_vanilla_loco_anim(TOON_VANILLA_WALK_ANIMS, CHAR_ANIM_TIPTOE)
+toon_mark_vanilla_loco_anim(TOON_VANILLA_WALK_ANIMS, CHAR_ANIM_START_TIPTOE)
+toon_mark_vanilla_loco_anim(TOON_VANILLA_WALK_ANIMS, CHAR_ANIM_WALK_WITH_LIGHT_OBJ)
+toon_mark_vanilla_loco_anim(TOON_VANILLA_WALK_ANIMS, CHAR_ANIM_SLOW_WALK_WITH_LIGHT_OBJ)
+toon_mark_vanilla_loco_anim(TOON_VANILLA_WALK_ANIMS, CHAR_ANIM_WALK_WITH_HEAVY_OBJ)
+toon_mark_vanilla_loco_anim(TOON_VANILLA_RUN_ANIMS, CHAR_ANIM_RUNNING)
+toon_mark_vanilla_loco_anim(TOON_VANILLA_RUN_ANIMS, CHAR_ANIM_RUNNING_UNUSED)
+toon_mark_vanilla_loco_anim(TOON_VANILLA_RUN_ANIMS, CHAR_ANIM_RUN_WITH_LIGHT_OBJ)
+
+local function toon_fix_vanilla_locomotion_anim_speed(m)
+    local gfx = m.marioObj and m.marioObj.header and m.marioObj.header.gfx
+    local animInfo = gfx and gfx.animInfo
+    if not animInfo then return end
+    local animId = animInfo.animID
+    if animId == nil then return end
+    local isRun = TOON_VANILLA_RUN_ANIMS[animId] == true
+    local isWalk = TOON_VANILLA_WALK_ANIMS[animId] == true
+    if not isRun and not isWalk then return end
+
+    local speedUnits = m.forwardVel or 0.0
+    if speedUnits < 0.0 then speedUnits = -speedUnits end
+    local intended = m.intendedMag or 0.0
+    if intended > speedUnits then speedUnits = intended end
+    local speedRaw = speedUnits / TOON_RAW_PER_FRAME
+    local rate
+    if isRun then
+        rate = speedRaw / TOON_FORWARD_SPEED_RAW
+    else
+        rate = speedRaw / 10.0
+    end
+    if rate < 0.0625 then rate = 0.0625 end
+    animInfo.animAccel = math.floor(rate * TOON_ANIM_ACCEL_ONE + 0.5)
+end
+
 -- Per-frame post-action hook: keep Uber Mode health capped (including after
 -- respawns/healing), and handle swim animation model orientation.
 local function toon_on_mario_update(m)
@@ -896,6 +943,9 @@ local function toon_on_mario_update(m)
     end
 
     if not toon_is_toon_character(m) then return end
+    if not toon_is_active_player(m) then
+        toon_fix_vanilla_locomotion_anim_speed(m)
+    end
     local st = toon_get_state(m)
     local gfx = m.marioObj and m.marioObj.header and m.marioObj.header.gfx
     local swimInfo = toon_anim_info_for_model(m, "swim")
