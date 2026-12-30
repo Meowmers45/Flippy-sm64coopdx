@@ -210,7 +210,7 @@ local function on_character_select_load()
         _G.charSelect.character_add_palette_preset(model, {
             [PANTS] = npc.pants, [SHIRT] = npc.shirt, [GLOVES] = "ffffff",
             [SHOES] = npc.shoes, [HAIR] = npc.hair, [SKIN] = npc.skin,
-            [CAP] = npc.cap, [EMBLEM] = "d0aa82",
+            [CAP] = npc.cap, [EMBLEM] = "ffffff",
         }, npc.name)
         if _G.charSelect.character_set_category and charNum ~= nil then
             _G.charSelect.character_set_category(charNum, TEXT_MOD_NAME)

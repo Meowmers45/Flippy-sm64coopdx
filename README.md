@@ -49,6 +49,8 @@ The mod also adds these eight Toontown Realms NPCs as separate playable characte
 
 Clothing textures also come from each NPC's DNA (`shirt_1` / `desat_shirt_*`, `tt_t_chr_avt_shirtSleeve_toonTask1`, skirts and shorts above). Moe keeps Flippy-style black dog ears; the other species' ears are tinted with their head colour. Meowmers uses its real source clothing (`shirt_1.png`, `tt_t_chr_avt_shirtSleeve_toonTask1.png`, `4thJulySkirt1.png`) and its canonical colours (yellow head, black arms, white legs); its NPCToons colour indices were corrected because the source tuple lists them in the wrong order. Because those three clothing maps are already full-colour textures, her shirt/sleeves/skirt tint colours are white so the original colours are preserved instead of being recoloured red.
 
+Each species also uses its own Toontown face parts instead of sharing one muzzle: the neutral muzzle atlas crop and baked BAM `ColorAttrib` are extracted per species (tan dog/cat/mouse muzzle, orange duck bill, and the rabbit's two-tone muzzle with separate inner-mouth layer). Cats have their nose painted in their cat muzzle texture; mice get their separate mouse nose mesh/texture; rabbits get their buck-teeth mesh/texture; dogs keep the separate dark nose mesh. Because those muzzle textures already carry the true default colours, the NPCs' `EMBLEM` palette defaults to white (changing it still tints the muzzle).
+
 ## Requirements
 
 - [SM64 Coop DX](https://github.com/coop-deluxe/sm64coopdx)
