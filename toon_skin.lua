@@ -256,8 +256,11 @@ local function make_skin(key)
     _G["toon_skin_update" .. sfx] = update
 end
 
--- Dog (unsuffixed names) plus every NPC build key.
+-- Dog (unsuffixed names) plus every generated NPC/alt-costume build key.
 make_skin(nil)
-for _, k in ipairs({ "moe_zart", "barnacle_bessie", "clerk_clara", "julius_wheezer", "professor_pete", "lil_oldman", "sticky_lou", "meowmers" }) do
+for _, k in ipairs(_G.TOON_NPC_MODEL_KEYS or TOON_NPC_MODEL_KEYS or {
+    "moe_zart", "barnacle_bessie", "clerk_clara", "julius_wheezer",
+    "professor_pete", "lil_oldman", "sticky_lou", "meowmers",
+}) do
     make_skin(k)
 end

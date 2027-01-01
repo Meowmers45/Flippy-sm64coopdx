@@ -4,8 +4,12 @@
 
 local E_MODEL_TOON = smlua_model_util_get_id("toon_geo")
 
--- Every Toon model (Flippy + the eight DNA NPCs) gets the same physics and moveset.
-local TOON_NPC_KEYS = { "moe_zart", "barnacle_bessie", "clerk_clara", "julius_wheezer", "professor_pete", "lil_oldman", "sticky_lou", "meowmers" }
+-- Every Toon model (Flippy + every generated NPC/alt costume model) gets the
+-- same physics and moveset. TOON_NPC_MODEL_KEYS is generated in toon_npcs.lua.
+local TOON_NPC_KEYS = _G.TOON_NPC_MODEL_KEYS or TOON_NPC_MODEL_KEYS or {
+    "moe_zart", "barnacle_bessie", "clerk_clara", "julius_wheezer",
+    "professor_pete", "lil_oldman", "sticky_lou", "meowmers",
+}
 local TOON_MODEL_IDS = { [E_MODEL_TOON] = true }
 local TOON_MODEL_RIG = {}
 for _, key in ipairs(TOON_NPC_KEYS) do
@@ -15,7 +19,7 @@ for _, key in ipairs(TOON_NPC_KEYS) do
 end
 
 -- Returns the converted animation info table for a player's model/rig.
--- Flippy uses the original global table; each NPC has its own rig/scale clips.
+-- Flippy uses the original global table; NPCs map to their shared body-rig clips.
 local function toon_anim_info_for_model(m, clip)
     if m and clip then
         local p = _G.charSelect and _G.charSelect.gCSPlayers and _G.charSelect.gCSPlayers[m.playerIndex]

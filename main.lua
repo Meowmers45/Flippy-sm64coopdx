@@ -1,5 +1,5 @@
 -- name: [CS] Flippy
--- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nAlso includes eight playable Toontown NPCs with their real Toontown DNA: Moe Zart, Barnacle Bessie, Clerk Clara, Julius Wheezer, Professor Pete, Lil Oldman, Sticky Lou and Meowmers.\n\nCustomize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height (on by default), Uber Mode toggle and 1-8 health-point slider. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
+-- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nAlso includes every SOS Card Toon and NPC 2023 with their real Toontown DNA, plus Meowmers with an alternate outfit skin. Customize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height (on by default), Uber Mode toggle and 1-8 health-point slider. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
 
 local TEXT_MOD_NAME = get_active_mod().name
 
@@ -35,28 +35,16 @@ end
 -- Located in "actors/toon_geo.bin"
 local E_MODEL_TOON = smlua_model_util_get_id("toon_geo")
 
--- NPC Toons: each uses its own Toontown NPC DNA (NPCToons.py): species head,
--- torso/leg rig (shorts or skirt, small/medium/large), clothing textures, fur and
--- colour indices, with the same Flippy moveset/animation code.
+-- NPC Toons (generated in toon_npcs.lua from the Toontown Realms source):
+-- every SOS Card toon, NPC 2023, and Meowmers with an alternate-outfit costume.
 -- Fields: SKIN = armColor, HAIR = headColor, SHOES = legColor,
 -- SHIRT = shirt colour, CAP = sleeve colour, PANTS = bottom colour.
--- Optional pageColor overrides the Character Select UI/page colour (defaults to
--- hair/head colour); Meowmers' white clothing tint would otherwise make her
--- Character Select page white, so she uses her yellow head colour instead.
-local TOON_NPCS = {
-    { key = "moe_zart", name = "Moe Zart", species = "dog", skin = "3ebd83", shirt = "ee4448", cap = "ee4448", pants = "dc686b", hair = "3ebd83", shoes = "3ebd83" },
-    { key = "barnacle_bessie", name = "Barnacle Bessie", species = "duck", skin = "8cd253", shirt = "8b48bf", cap = "8b48bf", pants = "b979db", hair = "8cd253", shoes = "8cd253" },
-    { key = "clerk_clara", name = "Clerk Clara", species = "rabbit", skin = "ee4448", shirt = "318fc5", cap = "318fc5", pants = "ffffff", hair = "ee4448", shoes = "ee4448" },
-    { key = "julius_wheezer", name = "Julius Wheezer", species = "mouse", skin = "318fc5", shirt = "dc686b", cap = "dc686b", pants = "a35b45", hair = "318fc5", shoes = "318fc5" },
-    { key = "professor_pete", name = "Professor Pete", species = "cat", skin = "318fc5", shirt = "fee552", cap = "fee552", pants = "feb182", hair = "318fc5", shoes = "318fc5" },
-    { key = "lil_oldman", name = "Lil Oldman", species = "rabbit", skin = "7661d2", shirt = "8cd253", cap = "8cd253", pants = "318fc5", hair = "7661d2", shoes = "7661d2" },
-    { key = "sticky_lou", name = "Sticky Lou", species = "mouse", skin = "b53c70", shirt = "59d1f3", cap = "59d1f3", pants = "91732a", hair = "b53c70", shoes = "b53c70" },
-    { key = "meowmers", name = "Meowmers", species = "cat", skin = "4c4c59", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "ffcb30", shoes = "ffffff", pageColor = "ffcb30" },
-}
+-- Optional pageColor overrides the Character Select UI/page colour, and altBody
+-- adds a second palette preset for the alternate whole-body colour.
+local TOON_NPCS = {}
+local TOON_NPC_ALTS = {}
 local E_MODEL_TOON_NPC = {}
-for _, npc in ipairs(TOON_NPCS) do
-    E_MODEL_TOON_NPC[npc.name] = smlua_model_util_get_id("toon_" .. npc.key .. "_geo")
-end
+local E_MODEL_TOON_NPC_ALT = {}
 
 local function toon_parse_hex_color(hex)
     return {
@@ -66,23 +54,16 @@ local function toon_parse_hex_color(hex)
     }
 end
 -- Character Select background wall is tinted from the character's palette
--- shirt/pants colours. Meowmers' clothing textures are full-colour with a white
--- tint (so they stay original), which made her page wall white; override the
--- page wall with her head colour while selected.
+-- shirt/pants colours. Full-colour clothing textures use white tints, which
+-- would otherwise make the page wall white; override those pages with the
+-- character's head/page colour while selected. Populated in
+-- on_character_select_load after toon_npcs.lua has loaded.
 local TOON_PAGE_WALL_COLORS = {}
-for _, npc in ipairs(TOON_NPCS) do
-    if npc.pageColor then
-        TOON_PAGE_WALL_COLORS[E_MODEL_TOON_NPC[npc.name]] = toon_parse_hex_color(npc.pageColor)
-    end
-end
 
 --- Load Textures ---
 -- Located in "textures/toon_icon*.tex"
 local TEX_TOON_LIFE_ICON = get_texture_info("toon_icon")
 local TEX_TOON_NPC_LIFE_ICON = {}
-for _, npc in ipairs(TOON_NPCS) do
-    TEX_TOON_NPC_LIFE_ICON[npc.key] = get_texture_info("toon_icon_" .. npc.key)
-end
 
 --- Voice ---
 -- All sound files are located in "sound" folder. Each Toontown species has
@@ -147,6 +128,10 @@ local VOICETABLE_TOON_BY_SPECIES = {
     duck = make_toon_voicetable("duck"),
     rabbit = make_toon_voicetable("rabbit"),
     mouse = make_toon_voicetable("mouse"),
+    horse = make_toon_voicetable("horse"),
+    monkey = make_toon_voicetable("monkey"),
+    bear = make_toon_voicetable("bear"),
+    pig = make_toon_voicetable("pig"),
 }
 local VOICETABLE_TOON = VOICETABLE_TOON_BY_SPECIES.dog
 
@@ -215,6 +200,25 @@ local PALETTE_TOON_MIDNIGHT = {
 }
 
 local function on_character_select_load()
+    -- toon_npcs.lua is loaded alphabetically after main.lua, so resolve the
+    -- generated NPC definitions/models/icons here, when all mod files exist.
+    TOON_NPCS = TOON_NPC_DEFINITIONS or _G.TOON_NPC_DEFINITIONS or {}
+    TOON_NPC_ALTS = TOON_NPC_ALT_COSTUMES or _G.TOON_NPC_ALT_COSTUMES or {}
+    for k in pairs(TOON_PAGE_WALL_COLORS) do TOON_PAGE_WALL_COLORS[k] = nil end
+    for _, npc in ipairs(TOON_NPCS) do
+        E_MODEL_TOON_NPC[npc.key] = smlua_model_util_get_id("toon_" .. npc.key .. "_geo")
+        TEX_TOON_NPC_LIFE_ICON[npc.key] = get_texture_info("toon_icon_" .. npc.key)
+        if npc.pageColor then
+            TOON_PAGE_WALL_COLORS[E_MODEL_TOON_NPC[npc.key]] = toon_parse_hex_color(npc.pageColor)
+        end
+    end
+    for _, alt in ipairs(TOON_NPC_ALTS) do
+        E_MODEL_TOON_NPC_ALT[alt.key] = smlua_model_util_get_id("toon_" .. alt.key .. "_geo")
+        if alt.pageColor then
+            TOON_PAGE_WALL_COLORS[E_MODEL_TOON_NPC_ALT[alt.key]] = toon_parse_hex_color(alt.pageColor)
+        end
+    end
+
     -- Adds the customizable Flippy to the Character Select Menu
     local TOON_CHAR = _G.charSelect.character_add(
         "Flippy", -- Character Name
@@ -244,8 +248,11 @@ local function on_character_select_load()
 
     -- NPC Toons: same moveset and animation code as Flippy, each built from
     -- its own Toontown DNA model/rig/palette and using its species voice.
+    local TOON_NPC_CHAR_NUM = {}
+    local TOON_NPC_BY_KEY = {}
     for _, npc in ipairs(TOON_NPCS) do
-        local model = E_MODEL_TOON_NPC[npc.name]
+        TOON_NPC_BY_KEY[npc.key] = npc
+        local model = E_MODEL_TOON_NPC[npc.key]
         local charNum = _G.charSelect.character_add(
             npc.name,
             "A playable " .. npc.name .. " from Toontown Realms.\nBuilt from this NPC's real Toontown DNA (species, body/leg size, shorts or skirt, clothing textures and colours).\nSame moveset as Flippy.",
@@ -256,6 +263,7 @@ local function on_character_select_load()
             TEX_TOON_NPC_LIFE_ICON[npc.key],
             1
         )
+        TOON_NPC_CHAR_NUM[npc.key] = charNum
         if _G.charSelect.character_add_animations and TOON_BUILD_ANIM_TABLE then
             _G.charSelect.character_add_animations(model, TOON_BUILD_ANIM_TABLE(npc.key))
         end
@@ -265,8 +273,47 @@ local function on_character_select_load()
             [SHOES] = npc.shoes, [HAIR] = npc.hair, [SKIN] = npc.skin,
             [CAP] = npc.cap, [EMBLEM] = "ffffff",
         }, npc.name)
+        if npc.altBody then
+            _G.charSelect.character_add_palette_preset(model, {
+                [PANTS] = npc.pants, [SHIRT] = npc.shirt, [GLOVES] = "ffffff",
+                [SHOES] = npc.altBody, [HAIR] = npc.altBody, [SKIN] = npc.altBody,
+                [CAP] = npc.cap, [EMBLEM] = "ffffff",
+            }, npc.name .. " Alt")
+        end
         if _G.charSelect.character_set_category and charNum ~= nil then
             _G.charSelect.character_set_category(charNum, TEXT_MOD_NAME)
+        end
+    end
+
+    -- Alternate outfit skins are Character Select costumes sharing their base
+    -- character's slot, with their own model, textures, palette and voice.
+    for _, alt in ipairs(TOON_NPC_ALTS) do
+        local base = TOON_NPC_BY_KEY[alt.baseKey]
+        local baseCharNum = TOON_NPC_CHAR_NUM[alt.baseKey]
+        local altModel = E_MODEL_TOON_NPC_ALT[alt.key]
+        if base and baseCharNum and altModel and _G.charSelect.character_add_costume then
+            local costumeNum = _G.charSelect.character_add_costume(
+                baseCharNum,
+                alt.name,
+                alt.description,
+                alt.credit,
+                alt.pageColor,
+                altModel,
+                CT_MARIO,
+                TEX_TOON_NPC_LIFE_ICON[alt.baseKey],
+                1
+            )
+            if costumeNum then
+                if _G.charSelect.character_add_animations and TOON_BUILD_ANIM_TABLE then
+                    _G.charSelect.character_add_animations(altModel, TOON_BUILD_ANIM_TABLE(alt.key))
+                end
+                _G.charSelect.character_add_voice(altModel, VOICETABLE_TOON_BY_SPECIES[base.species] or VOICETABLE_TOON)
+                _G.charSelect.character_add_palette_preset(altModel, {
+                    [PANTS] = alt.palette.pants, [SHIRT] = alt.palette.shirt, [GLOVES] = alt.palette.gloves,
+                    [SHOES] = alt.palette.shoes, [HAIR] = alt.palette.hair, [SKIN] = alt.palette.skin,
+                    [CAP] = alt.palette.cap, [EMBLEM] = alt.palette.emblem,
+                }, alt.name)
+            end
         end
     end
 
