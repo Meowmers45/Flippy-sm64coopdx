@@ -2,7 +2,7 @@
 
 A playable Flippy character mod for [SM64 Coop DX](https://github.com/coop-deluxe/sm64coopdx), ported from [Toontown Realms](https://github.com/ttoff/toontown-realms).
 
-The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` shorts, and white gloves. Flippy is fully customizable through the [Character Select Coop](https://github.com/Squishy6094/character-select-coop) character/palette system. The mod also includes every SOS Card Toon, Aaron (NPC 2023), and an alternate outfit costume for Meowmers.
+The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` shorts, and white gloves. Flippy is fully customizable through the [Character Select Coop](https://github.com/Squishy6094/character-select-coop) character/palette system. The mod also includes the HQ, exclusive, and winter SOS Card Toons (the Field Office list is intentionally excluded), Aaron (NPC 2023), and an alternate outfit costume for Meowmers.
 
 ## Features
 
@@ -39,7 +39,7 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
 
 ## Playable Toontown Characters
 
-The mod adds **every SOS Card Toon** (excluding the ones already present in the original eight) plus **Aaron (NPC 2023)**, for 45 playable base NPC characters in total, and gives **Meowmers** an alternate outfit skin. Every character is built from its actual Toontown DNA record (`NPCToons.py` / `ToonDNA.py`) — species head, body/leg size, body scale, shorts or skirt torso, clothing textures and colours. All characters share Flippy's moveset, controls, pies, physics and Character Select palette customization, and each speaks its own species voice.
+The mod adds the **HQ, exclusive, and winter SOS Card Toons** (excluding the ones already present in the original eight, and deliberately excluding the Field Office `FOnpcFriends` list) plus **Aaron (NPC 2023)**, for **33 playable base NPC characters** in total (34 including Flippy), and gives **Meowmers** an alternate outfit skin. Every character is built from its actual Toontown DNA record (`NPCToons.py` / `ToonDNA.py`) — species head, body/leg size, body scale, shorts or skirt torso, clothing textures and colours. All characters share Flippy's moveset, controls, pies, physics and Character Select palette customization, and each speaks its own species voice.
 
 The originally-added NPCs remain:
 
@@ -57,9 +57,10 @@ The originally-added NPCs remain:
 ### SOS Card Toons added
 
 - **HQnpcFriends**: Daffy Don, Madam Chuckle, Clerk Penny, Clerk Will, Stinky Ned, Nancy Gas, Sid Sonata, Barbara Seville, Franz Neckvein, Clumsy Ned, Mr. Freeze, Flim Flam, Soggy Nell, Soggy Bottom, Professor Guffaw, Clerk Ray, Doctor Drift, Sofie Squirt, Baker Bridget, Melody Wavers, Shelly Seaweed.
-- **FOnpcFriends**: Phil Bettur, Emma Phatic, GiggleMesh, Anne Ville, Bud Erfingerz, J.S. Bark, Bea Sharpe, Otto Toon, Al Capella, Des Traction, Dee Version, Bo Nanapeel.
 - **ExclusiveNpcFriends**: Kong.
 - **WinterNpcFreinds**: Santa Paws, Professor Flake.
+
+The Field Office list (`FOnpcFriends`: Phil Bettur, Emma Phatic, GiggleMesh, Anne Ville, Bud Erfingerz, J.S. Bark, Bea Sharpe, Otto Toon, Al Capella, Des Traction, Dee Version, Bo Nanapeel) is intentionally excluded and is not playable.
 
 ### Aaron (NPC 2023)
 
@@ -83,9 +84,9 @@ It keeps Meowmers' yellow `ffcb30` head, black `4c4c59` arms and white legs, sha
 
 Clothing textures also come from each NPC's DNA (`shirt_1` / `desat_shirt_*`, `tt_t_chr_avt_shirtSleeve_toonTask1`, skirts and shorts above). Moe keeps Flippy-style black dog ears; the other species' ears are tinted with their head colour, except monkey and horse ears which keep their baked source ear atlas texture (matching Toontown's `ToonHead.generateToonColor`). Meowmers uses its real source clothing (`shirt_1.png`, `tt_t_chr_avt_shirtSleeve_toonTask1.png`, `4thJulySkirt1.png`) and its canonical colours (custom `ffcb30` head, black arms, white legs); its NPCToons colour indices were corrected because the source tuple lists them in the wrong order. Because those three clothing maps are already full-colour textures, her shirt/sleeves/skirt tint colours are white so the original colours are preserved instead of being recoloured red. Her Character Select character colour and page wall use her yellow head colour `ffcb30` instead of the white clothing tint (the page wall hook mirrors Character Select's layout, menu panning/options offsets and legacy widescreen scissor scaling only while she is selected and the options panel is closed, so her right-side 3D preview is not clipped on widescreen displays). Each NPC's Character Select UI accent colour uses its head colour.
 
-Each species also uses its own Toontown face parts instead of sharing one muzzle: the neutral muzzle atlas crop and baked BAM `ColorAttrib` are extracted per species (dog/cat/mouse tan muzzle, orange duck bill, rabbit two-tone muzzle, monkey/bear/horse/pig neutral muzzle colours). Cats have their nose painted in their cat muzzle texture; mice get their separate mouse nose mesh/texture; rabbits get their buck-teeth mesh/texture; dogs keep the separate dark nose mesh; pigs keep both neutral muzzle layers. Because those muzzle textures already carry the true default colours, the NPCs' `EMBLEM` palette defaults to white (changing it still tints the muzzle).
+Each species also uses its own Toontown face parts instead of sharing one muzzle: the neutral muzzle atlas crop and baked BAM `ColorAttrib` are extracted per species (dog/cat/mouse tan muzzle, orange duck bill, rabbit two-tone muzzle, monkey/bear/horse neutral muzzle colours). Cats have their nose painted in their cat muzzle texture; mice get their separate mouse nose mesh/texture; rabbits get their buck-teeth mesh/texture; dogs keep the separate dark nose mesh. Because those muzzle textures already carry the true default colours, the NPCs' `EMBLEM` palette defaults to white (changing it still tints the muzzle).
 
-To keep the mod compact, NPC animation clips are built once per unique Toontown torso/legs rig (16 shared rigs) in base Toontown scale, and each character's species body scale is applied as a root geo-layout scale. Each character still gets its own Character Select animation table, model, life icon, palette, voice, and physics/skinning callbacks; alternate costume models share their base character's rig clips. The shared animation arrays are base64-packed in `toon_npc_anims.lua` and decoded at load time, keeping the full 46-model mod comfortably under sm64coopdx's 35 MiB mod size limit.
+To keep the mod compact, NPC animation clips are built once per unique Toontown torso/legs rig (13 shared rigs) in base Toontown scale, and each character's species body scale is applied as a root geo-layout scale. Each character still gets its own Character Select animation table, model, life icon, palette, voice, and physics/skinning callbacks; alternate costume models share their base character's rig clips. The shared animation arrays are base64-packed in `toon_npc_anims.lua` and decoded at load time, keeping the full 34-model mod comfortably under sm64coopdx's 35 MiB mod size limit.
 
 ## Requirements
 

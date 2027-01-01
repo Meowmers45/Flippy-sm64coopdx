@@ -1,5 +1,5 @@
 -- name: [CS] Flippy
--- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nAlso includes every SOS Card Toon and Aaron (NPC 2023) with their real Toontown DNA, plus Meowmers with an alternate outfit skin. Customize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height (on by default), Uber Mode toggle and 1-8 health-point slider. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
+-- description: A playable Flippy from Toontown Realms!\n\nDefault DNA: Flippy the dog (blue fur, black ears, tan muzzle, orange shirt, magenta-purple shorts, white gloves).\n\nAlso includes the HQ, exclusive and winter SOS Card Toons plus Aaron (NPC 2023) with their real Toontown DNA, plus Meowmers with an alternate outfit skin. Customize colors with Character Select palettes.\n\nFeatures converted Toontown animations, ported GravityWalker movement and smooth skinning.\n\nMod menu: Mario Jump Height (on by default), Uber Mode toggle and 1-8 health-point slider. Press L to toggle sprint (1.50x run), press X to toggle walk. Press Y to throw a homing Toontown pie at nearby enemies, Bowser, breakable objects and ground-pound-only objects.\n\n\\#59d1f3\\This Pack requires Character Select to use as a Library!
 
 local TEXT_MOD_NAME = get_active_mod().name
 
@@ -36,7 +36,7 @@ end
 local E_MODEL_TOON = smlua_model_util_get_id("toon_geo")
 
 -- NPC Toons (generated in toon_npcs.lua from the Toontown Realms source):
--- every SOS Card toon, Aaron (NPC 2023), and Meowmers with an alternate-outfit costume.
+-- the HQ, exclusive and winter SOS Card toons (not the Field Office list), Aaron (NPC 2023), and Meowmers with an alternate-outfit costume.
 -- Fields: SKIN = armColor, HAIR = headColor, SHOES = legColor,
 -- SHIRT = shirt colour, CAP = sleeve colour, PANTS = bottom colour.
 -- Optional pageColor overrides the Character Select UI/page colour, and altBody

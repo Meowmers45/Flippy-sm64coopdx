@@ -1023,8 +1023,9 @@ local function toon_hook_gravity(m)
     return 0
 end
 
--- When Character Select's moveset toggle is off, vanilla SM64 actions run but
--- Character Select still replaces the rendered clip with our converted Toontown
+-- Vanilla SM64 actions (moveset toggle off, and held-object actions such as
+-- ACT_HOLD_WALKING which stay vanilla even with the moveset on) still get their
+-- rendered clips replaced by Character Select with our converted Toontown
 -- walking/running clips. Vanilla uses large animation accelerations for these
 -- actions (e.g. forwardVel / 4), which makes our short Toontown clips spin far
 -- too fast. Rescale animAccel to the same speed-based playback rates the custom
@@ -1087,9 +1088,10 @@ local function toon_on_mario_update(m)
     end
 
     if not toon_is_toon_character(m) then return end
-    if not toon_is_active_player(m) then
-        toon_fix_vanilla_locomotion_anim_speed(m)
-    end
+    -- Normalize vanilla walk/run/hold-object clips in all modes. Active Toon
+    -- custom actions set animID = -1, so this only affects vanilla actions
+    -- (including holding an object, which is not hooked by the custom moveset).
+    toon_fix_vanilla_locomotion_anim_speed(m)
     local st = toon_get_state(m)
     local gfx = m.marioObj and m.marioObj.header and m.marioObj.header.gfx
     local swimInfo = toon_anim_info_for_model(m, "swim")
