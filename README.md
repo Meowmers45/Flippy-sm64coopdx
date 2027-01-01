@@ -2,7 +2,7 @@
 
 A playable Flippy character mod for [SM64 Coop DX](https://github.com/coop-deluxe/sm64coopdx), ported from [Toontown Realms](https://github.com/ttoff/toontown-realms).
 
-The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` shorts, and white gloves. Flippy is fully customizable through the [Character Select Coop](https://github.com/Squishy6094/character-select-coop) character/palette system. The mod also includes the HQ, exclusive, and winter SOS Card Toons (the Field Office list is intentionally excluded), Aaron (NPC 2023), and an alternate outfit costume for Meowmers.
+The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` shorts, and white gloves. Flippy is fully customizable through the [Character Select Coop](https://github.com/Squishy6094/character-select-coop) character/palette system. The mod also includes the HQ, exclusive, and winter SOS Card Toons (the Field Office list is intentionally excluded), Aaron, and Meowmers.
 
 ## Features
 
