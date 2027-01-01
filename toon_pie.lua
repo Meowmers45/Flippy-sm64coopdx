@@ -469,7 +469,9 @@ local function trigger_ground_pound(o)
         return false
     end
     if behavior_is(o, ID_WOODEN_POST) then
-        if (o.oWoodenPostOffsetY or 0) == 0 and (o.oWoodenPostMarioPounding or 0) == 0 then
+        -- Wooden posts allow three ground pounds (-45 + -20 each, down to
+        -- -190); don't stop at offset 0, only once fully pounded.
+        if (o.oWoodenPostOffsetY or 0) > -190.0 and (o.oWoodenPostMarioPounding or 0) == 0 then
             o.oWoodenPostMarioPounding = 1
             o.oWoodenPostSpeedY = -70.0
             play_sound_at(SOUND_GENERAL_POUND_WOOD_POST)

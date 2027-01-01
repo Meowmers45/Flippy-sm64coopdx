@@ -103,6 +103,8 @@ end
 local TOON_BUTTON_X = CONT_X or 0x0040
 local TOON_BUTTON_L = CONT_L or 0x0020
 local TOON_BUTTON_Y = CONT_Y or 0x0080
+local TOON_INPUT_Z_PRESSED = INPUT_Z_PRESSED or 0x8000
+local TOON_ACT_CROUCH_SLIDE = ACT_CROUCH_SLIDE or 0x04808459
 
 -- Swim animation/tilt: Toontown Toon.enterSwim() calls loop('swim') and
 -- getGeomNode().setP(-89.0) (lay the toon horizontal, face down). Converting
@@ -329,6 +331,27 @@ local function toon_gravity_raw()
     return TOON_GRAVITY_RAW
 end
 
+-- Z on a slope starts Mario's crouch-slide action so the Toon slides downhill
+-- with SM64's slide physics. Flat ground is excluded; floor class thresholds
+-- match vanilla mario_floor_is_slope (slippery/slide floors need less slope).
+local function toon_floor_allows_z_slide(m)
+    if m == nil or m.floor == nil then return false end
+    if type(mario_floor_is_slope) == "function" then
+        return mario_floor_is_slope(m) ~= 0
+    end
+    local normal = m.floor.normal
+    local ny = normal and normal.y
+    if ny == nil then return false end
+    local floorClass = 0
+    if type(mario_get_floor_class) == "function" then
+        floorClass = mario_get_floor_class(m) or 0
+    end
+    if floorClass == (SURFACE_CLASS_VERY_SLIPPERY or 0x0013) then return ny <= 0.9961947 end
+    if floorClass == (SURFACE_CLASS_SLIPPERY or 0x0014) then return ny <= 0.9848077 end
+    if floorClass == (SURFACE_CLASS_NOT_SLIPPERY or 0x0015) then return ny <= 0.9396926 end
+    return ny <= 0.9659258 -- default: ~15 degree slope
+end
+
 -- Applies one of our converted Toontown clips to marioObj and advances its own
 -- sub-frame clock (Toontown clip timing is preserved at 30 Hz).
 local function toon_set_anim(m, clip, rate)
@@ -452,6 +475,19 @@ local function toon_ground_action(m)
     local mag, yaw = toon_read_input(m)
     local jumpHeld = (m.input & INPUT_A_DOWN) ~= 0
     local punchPressed = (m.input & INPUT_B_PRESSED) ~= 0
+    local zPressed = ((m.input or 0) & TOON_INPUT_Z_PRESSED) ~= 0
+
+    -- Z on a steep-enough slope: enter the crouch-slide action (driven by
+    -- toon_slide_action below) so the Toon slides downhill like Mario.
+    if zPressed and toon_floor_allows_z_slide(m) then
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
+        toon_apply_horizontal(m, mag, yaw, walking, sprinting)
+        m.slideYaw = m.faceAngle.y
+        m.vel.y = 0.0
+        set_mario_action(m, TOON_ACT_CROUCH_SLIDE, 0)
+        return 0
+    end
 
     -- Toontown GravityWalker: jump when grounded and mayJump (jump delay after landings).
     if jumpHeld and st.jumpDelay <= 0 then
@@ -859,6 +895,94 @@ local function toon_punch_action(m)
     return 0
 end
 
+-- Slope slide: uses SM64's slide physics (update_sliding) while crouched,
+-- entered from the ground action by pressing Z on a steep-enough slope. Keeps
+-- Toontown's looping clip/animation control and returns straight to the normal
+-- ground action when stopped (or jumps out with A).
+local TOON_GROUND_STEP_HIT_WALL = GROUND_STEP_HIT_WALL or 2
+local TOON_SLIDE_STOP_SPEED = 4.0
+local function toon_slide_action(m)
+    local st = toon_get_state(m)
+    toon_check_external_transition(m, st)
+    st.airJumpsUsed = 0
+    if st.jumpDelay > 0 then st.jumpDelay = st.jumpDelay - 1 end
+    if st.landTimer > 0 then st.landTimer = st.landTimer - 1 end
+
+    local locked = toon_input_locked(m)
+    toon_update_toggles(m, st, locked)
+
+    local function exit_slide()
+        m.forwardVel = 0.0
+        m.slideVelX, m.slideVelZ = 0.0, 0.0
+        m.vel.x, m.vel.y, m.vel.z = 0.0, 0.0, 0.0
+        local mag = toon_read_input(m)
+        set_mario_action(m, (mag > 0.0) and ACT_WALKING or ACT_IDLE, 0)
+        return 0
+    end
+
+    local function jump_from_slide()
+        local speed = math.sqrt((m.vel.x or 0.0) * (m.vel.x or 0.0) + (m.vel.z or 0.0) * (m.vel.z or 0.0))
+        local jumpUnitsFrame
+        if toon_use_mario_jump() then
+            jumpUnitsFrame = TOON_MARIO_JUMP_BASE + speed * TOON_MARIO_JUMP_FWD_MULT
+        else
+            jumpUnitsFrame = TOON_JUMP_SPEED_RAW * TOON_RAW_PER_FRAME
+        end
+        st.airKind = 2
+        st.airActive = false -- air action adopts m.vel.y as the launch speed
+        st.airJumpsUsed = 0
+        st.landTimer = 0
+        st.landClip = nil
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
+        m.vel.y = jumpUnitsFrame
+        set_mario_action(m, ACT_JUMP, 0)
+        play_character_sound(m, CHAR_SOUND_YAH_WAH_HOO)
+        return 0
+    end
+
+    if locked then return exit_slide() end
+    local input = m.input or 0
+    if (input & INPUT_A_PRESSED) ~= 0 then return jump_from_slide() end
+
+    local stopped = false
+    if type(update_sliding) == "function" then
+        stopped = update_sliding(m, TOON_SLIDE_STOP_SPEED) ~= 0
+    end
+    local sx = m.slideVelX or 0.0
+    local sz = m.slideVelZ or 0.0
+    local speed = math.sqrt(sx * sx + sz * sz)
+    if stopped or (not toon_floor_allows_z_slide(m) and speed < TOON_SLIDE_STOP_SPEED) then
+        return exit_slide()
+    end
+
+    if type(align_with_floor) == "function" then align_with_floor(m) end
+    local step = perform_ground_step(m)
+    if step == GROUND_STEP_LEFT_GROUND then
+        st.airKind = 0
+        st.airActive = true
+        st.airJumpsUsed = 0
+        st.pieThrowActive = false
+        st.pieThrowReleased = false
+        st.vyRaw = 0.0
+        st.lastVelY = 0.0
+        m.vel.y = 0.0
+        set_mario_action(m, ACT_FREEFALL, 0)
+        return 0
+    end
+    if step == TOON_GROUND_STEP_HIT_WALL then
+        return exit_slide()
+    end
+
+    if type(play_sound) == "function" and SOUND_MOVING_TERRAIN_SLIDE ~= nil then
+        play_sound(SOUND_MOVING_TERRAIN_SLIDE + (m.terrainSoundAddend or 0),
+            { x = m.pos.x, y = m.pos.y, z = m.pos.z })
+    end
+    toon_set_anim(m, "duck", 1.0)
+    st.lastVelY = 0.0
+    return 0
+end
+
 -- ACTION_HOOK_CONTINUE_EXECUTION = -1 lets vanilla actions run for non-Toon players.
 local function toon_hook_ground(m)
     if not toon_is_active_player(m) then return -1 end
@@ -873,6 +997,11 @@ end
 local function toon_hook_punch(m)
     if not toon_is_active_player(m) then return -1 end
     return toon_punch_action(m)
+end
+
+local function toon_hook_slide(m)
+    if not toon_is_active_player(m) then return -1 end
+    return toon_slide_action(m)
 end
 
 local function toon_hook_shock(m)
@@ -1010,6 +1139,9 @@ hook_mario_action(ACT_JUMP, { every_frame = toon_hook_air, gravity = toon_hook_g
 hook_mario_action(ACT_FREEFALL, { every_frame = toon_hook_air, gravity = toon_hook_gravity })
 hook_mario_action(ACT_PUNCHING, { every_frame = toon_hook_punch })
 hook_mario_action(ACT_MOVE_PUNCHING, { every_frame = toon_hook_punch })
+if ACT_CROUCH_SLIDE ~= nil then
+    hook_mario_action(ACT_CROUCH_SLIDE, { every_frame = toon_hook_slide })
+end
 if ACT_SHOCKED ~= nil then
     hook_mario_action(ACT_SHOCKED, { every_frame = toon_hook_shock })
 end
