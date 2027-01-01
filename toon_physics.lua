@@ -564,8 +564,17 @@ local function toon_ground_action(m)
     m.vel.y = 0.0
 
     local prevX, prevZ = m.pos.x, m.pos.z
+    local startY = m.pos.y
     local step = perform_ground_step(m)
     local movedUnits = toon_horizontal_distance(m, prevX, prevZ)
+
+    -- Vanilla act_walking calls push_or_sidle_wall when its ground step hits a
+    -- wall. That sets MARIO_UNKNOWN_31, which pushable metal boxes check before
+    -- allowing themselves to be pushed. Our custom ground action performs its
+    -- own step, so replicate the wall-push notification here.
+    if step == GROUND_STEP_HIT_WALL then
+        push_or_sidle_wall(m, { x = prevX, y = startY, z = prevZ })
+    end
 
     if step == GROUND_STEP_LEFT_GROUND then
         st.airKind = 0
