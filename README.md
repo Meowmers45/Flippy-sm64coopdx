@@ -2,7 +2,7 @@
 
 A playable Flippy character mod for [SM64 Coop DX](https://github.com/coop-deluxe/sm64coopdx), ported from [Toontown Realms](https://github.com/ttoff/toontown-realms).
 
-The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` shorts, and white gloves. Flippy is fully customizable through the [Character Select Coop](https://github.com/Squishy6094/character-select-coop) character/palette system. The mod also includes every SOS Card Toon, NPC 2023, and an alternate outfit costume for Meowmers.
+The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan muzzle, orange shirt, `desat_shorts_10` shorts, and white gloves. Flippy is fully customizable through the [Character Select Coop](https://github.com/Squishy6094/character-select-coop) character/palette system. The mod also includes every SOS Card Toon, Aaron (NPC 2023), and an alternate outfit costume for Meowmers.
 
 ## Features
 
@@ -38,7 +38,7 @@ The character is **Flippy**, using Flippy's Toon DNA: blue fur, black ears, tan 
 
 ## Playable Toontown Characters
 
-The mod adds **every SOS Card Toon** (excluding the ones already present in the original eight) plus **NPC 2023**, for 45 playable base NPC characters in total, and gives **Meowmers** an alternate outfit skin. Every character is built from its actual Toontown DNA record (`NPCToons.py` / `ToonDNA.py`) — species head, body/leg size, body scale, shorts or skirt torso, clothing textures and colours. All characters share Flippy's moveset, controls, pies, physics and Character Select palette customization, and each speaks its own species voice.
+The mod adds **every SOS Card Toon** (excluding the ones already present in the original eight) plus **Aaron (NPC 2023)**, for 45 playable base NPC characters in total, and gives **Meowmers** an alternate outfit skin. Every character is built from its actual Toontown DNA record (`NPCToons.py` / `ToonDNA.py`) — species head, body/leg size, body scale, shorts or skirt torso, clothing textures and colours. All characters share Flippy's moveset, controls, pies, physics and Character Select palette customization, and each speaks its own species voice.
 
 The originally-added NPCs remain:
 
@@ -60,14 +60,14 @@ The originally-added NPCs remain:
 - **ExclusiveNpcFriends**: Kong.
 - **WinterNpcFreinds**: Santa Paws, Professor Flake.
 
-### NPC 2023
+### Aaron (NPC 2023)
 
-NPC 2023 uses the source mouse DNA (`mss`, large shorts torso, medium legs) but with the requested custom outfit textures:
+**Aaron** is NPC 2023 (his display name was missing from the localizer). He uses the source mouse DNA (`mss`, large shorts torso, medium legs) but with the requested custom outfit textures:
 - Shirt: `cc_t_clth_shirt_pax_2026.png` (full-colour, white shirt tint)
 - Sleeves: `cc_t_clth_shirt_pax_2026_sleeve.png` (full-colour, white sleeve tint)
 - Shorts: `tt_t_chr_avt_shorts_vampire.jpg` (full-colour, white pants tint)
 
-Its whole body colour is **`#536899`**, with a second Character Select palette preset named **"NPC 2023 Alt"** using the alternate whole-body colour **`#357962`**. The custom outfit textures stay white-tinted in both presets so the requested shirt/sleeve/shorts art remains unchanged. Its Character Select page/UI colour is `536899`.
+Its whole body colour is **`#536899`**, with a second Character Select palette preset named **"Aaron Alt"** using the alternate whole-body colour **`#357962`**. The custom outfit textures stay white-tinted in both presets so the requested shirt/sleeve/shorts art remains unchanged. Its Character Select page/UI colour is `536899`.
 
 ### Meowmers alternate outfit costume
 

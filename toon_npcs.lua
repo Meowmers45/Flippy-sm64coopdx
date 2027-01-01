@@ -45,7 +45,7 @@ TOON_NPC_DEFINITIONS = {
   { key = "des_traction", name = "Des Traction", species = "duck", skin = "59d1f3", shirt = "fee552", cap = "ee4448", pants = "4954b9", hair = "59d1f3", shoes = "59d1f3" },
   { key = "dee_version", name = "Dee Version", species = "mouse", skin = "e59de7", shirt = "dc686b", cap = "ee4448", pants = "91732a", hair = "e59de7", shoes = "e59de7" },
   { key = "bo_nanapeel", name = "Bo Nanapeel", species = "monkey", skin = "fd7b2b", shirt = "59d1f3", cap = "ee4448", pants = "ee4448", hair = "fd7b2b", shoes = "fd7b2b" },
-  { key = "npc_2023", name = "NPC 2023", species = "mouse", skin = "536899", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "536899", shoes = "536899", pageColor = "536899", altBody = "357962" },
+  { key = "npc_2023", name = "Aaron", species = "mouse", skin = "536899", shirt = "ffffff", cap = "ffffff", pants = "ffffff", hair = "536899", shoes = "536899", pageColor = "536899", altBody = "357962" },
 }
 
 -- Alternate outfit skins registered through Character Select costumes.
