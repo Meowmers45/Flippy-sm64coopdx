@@ -39,7 +39,7 @@ TOON_NPC_DEFINITIONS = {
 -- Alternate outfit skins registered through Character Select costumes.
 TOON_NPC_ALT_COSTUMES = {
   {
-    key = "meowmers_alt", baseKey = "meowmers", name = "Meowmers Alt", baseName = "Meowmers",
+    key = "meowmers_alt", baseKey = "meowmers", name = "Meowmers", baseName = "Meowmers",
     description = "Alternate outfit skin for Meowmers using the alternate dark full-colour shirt, sleeve and skirt textures. Same moveset as Flippy.",
     credit = "Toontown Realms / Meowmers Alt Outfit", pageColor = "ffcb30",
     palette = { pants = "ffffff", shirt = "ffffff", gloves = "ffffff", shoes = "ffffff", hair = "ffcb30", skin = "4c4c59", cap = "ffffff", emblem = "ffffff" },
